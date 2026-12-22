@@ -113,6 +113,18 @@ describe("the playground", () => {
     noFaults();
   });
 
+  test("the whole picture fits in the window, first pick included", async () => {
+    for (const [width, height] of [[1360, 900], [1024, 700]] as const) {
+      await page.setViewportSize({ width, height });
+      for (const tab of ["cloth", "back", "draft"]) {
+        await page.click(`[data-tab=${tab}]`);
+        const box = (await page.locator("#picture").boundingBox())!;
+        assert.ok(box.y + box.height <= height, `${tab} ends at ${box.y + box.height} in a window ${height} high`);
+      }
+    }
+    noFaults();
+  });
+
   test("the other views", async () => {
     await page.selectOption("#examples", "overshot");
     await shoot("cloth-overshot");
@@ -258,6 +270,8 @@ describe("the playground", () => {
 
   test("saves a WIF file that opens again as the same cloth", async () => {
     await page.selectOption("#examples", "damask");
+    // A WIF file says how large its cloth is, so compare one whole cloth and not a view that repeats it.
+    await page.selectOption("#extent", "whole");
     const pictureOf = (): Promise<string> => page.innerHTML("#picture");
     const cloth = await pictureOf();
     const saving = page.waitForEvent("download");

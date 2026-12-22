@@ -358,7 +358,8 @@ main {
   display: block;
   width: 100%;
   height: auto;
-  max-height: 78vh;
+  /* All of it fits in the window, since pick 1 is at the bottom. */
+  max-height: max(280px, 100vh - 330px);
 }
 #picture.is-draft {
   padding: 8px;
