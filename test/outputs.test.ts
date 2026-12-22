@@ -152,18 +152,21 @@ Threads=9
   });
 });
 
-/** Paints the rectangles of an SVG onto squares, to see the colour in the middle of each. */
+/** Paints the thick lines of an SVG onto squares, to see the colour beside the ridge of each. */
 function paint(svg: string, columns: number, rows: number): string[][] {
   const seen = Array.from({ length: rows }, () => Array<string>(columns).fill("none"));
-  const shapes = [...svg.matchAll(/<path fill="(#\w{6})" d="([^"]*)"\/>/g)];
+  const shapes = [...svg.matchAll(/<path stroke="(#\w{6})" stroke-width="(\S+)" d="([^"]*)"\/>/g)];
   assert.ok(shapes.length > 0);
-  for (const [, colour, data] of shapes) {
-    for (const [, x, y, w, h] of data!.matchAll(/M(\S+) (\S+?)h(\S+?)v(\S+?)h\S+?z/g)) {
-      const [left, top] = [Number(x), Number(y)];
-      for (let row = Math.ceil(top - 0.25); row + 0.25 <= top + Number(h); row++) {
-        for (let column = Math.ceil(left - 0.25); column + 0.25 <= left + Number(w); column++) {
-          if (row >= 0 && row < rows && column >= 0 && column < columns) seen[row]![column] = colour!;
-        }
+  // Look a quarter of the way into each square, which is past the dark edge and before the ridge.
+  const LOOK = 0.25;
+  for (const [, colour, thickness, data] of shapes) {
+    const half = Number(thickness) / 2;
+    for (const [, x, y, direction, length] of data!.matchAll(/M([\d.]+) ([\d.]+)([hv])([\d.]+)/g)) {
+      const [px, py, long] = [Number(x), Number(y), Number(length)];
+      const [left, right, top, bottom] =
+        direction === "h" ? [px, px + long, py - half, py + half] : [px - half, px + half, py, py + long];
+      for (let row = Math.ceil(top - LOOK); row + LOOK <= bottom; row++) {
+        for (let column = Math.ceil(left - LOOK); column + LOOK <= right; column++) seen[row]![column] = colour!;
       }
     }
   }

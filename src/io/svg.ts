@@ -116,16 +116,19 @@ class Threads {
 
   draw(direction: "across" | "along"): string[] {
     return [...this.#byColour].flatMap(([colour, floats]) => {
-      const inset = (side: number, end: number): Path => {
-        const path = new Path();
-        const [dx, dy] = direction === "along" ? [side, end] : [end, side];
-        for (const [x, y, width, height] of floats) path.rect(x + dx, y + dy, width - dx * 2, height - dy * 2);
-        return path;
+      // Thick lines take less than half the room of rectangles, and a cloth has thousands.
+      const line = (shade: Colour, thickness: number, gap: number): string => {
+        const data = floats.map(([x, y, width, height]) =>
+          direction === "along"
+            ? `M${round(x + 0.5)} ${round(y + gap)}v${round(height - gap * 2)}`
+            : `M${round(x + gap)} ${round(y + 0.5)}h${round(width - gap * 2)}`,
+        );
+        return `<path stroke="${shade}" stroke-width="${round(thickness)}" d="${data.join("")}"/>`;
       };
       return [
-        `<path fill="${mix(colour, "#000000", 0.38)}" d="${inset(0.04, 0.02)}"/>`,
-        `<path fill="${colour}" d="${inset(0.14, 0.08)}"/>`,
-        `<path fill="${mix(colour, "#ffffff", 0.22)}" d="${inset(0.34, 0.2)}"/>`,
+        line(mix(colour, "#000000", 0.38), 0.92, 0.02),
+        line(colour, 0.72, 0.08),
+        line(mix(colour, "#ffffff", 0.22), 0.32, 0.2),
       ];
     });
   }
@@ -212,8 +215,9 @@ function svg(draft: Draft, kind: string, frame: Frame, body: readonly string[], 
   ].join("\n");
 }
 
+/** A number to two decimal places, without the zero before the point. */
 function round(n: number): string {
-  return String(Math.round(n * 100) / 100);
+  return String(Math.round(n * 100) / 100).replace(/^(-?)0\./, "$1.");
 }
 
 /** One colour moved part of the way towards another. */

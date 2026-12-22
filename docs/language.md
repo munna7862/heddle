@@ -73,7 +73,7 @@ numbers or colours, never both.
 
 ## Names
 
-```heddle
+```
 let A = 1 2 1 2
 let B = 3 4 3 4
 threading: A B A A

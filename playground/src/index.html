@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta http-equiv="Content-Security-Policy" content="%CSP%" />
+    <meta name="color-scheme" content="light dark" />
+    <title>Heddle playground</title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 4 4'%3E%3Cpath fill='%23f3ead7' d='M0 0h4v4H0z'/%3E%3Cpath fill='%232f3e75' d='M2 0h2v1H2zM1 1h2v1H1zM0 2h2v1H0zM0 3h1v1H0zM3 3h1v1H3z'/%3E%3C/svg%3E" />
+    <style>
+      %STYLE%
+    </style>
+  </head>
+  <body>
+    <div id="selvedge" aria-hidden="true"></div>
+    <header>
+      <h1>Heddle</h1>
+      <p>Write a pattern, see the cloth.</p>
+      <div class="actions">
+        <label class="field">
+          <span>Example</span>
+          <select id="examples"></select>
+        </label>
+        <button type="button" id="open">Open…</button>
+        <label class="field">
+          <span>Save as</span>
+          <select id="save">
+            <option value="">Choose…</option>
+            <option value="heddle">Heddle source</option>
+            <option value="wif">WIF, for other weaving software</option>
+            <option value="cloth">Picture of the cloth (SVG)</option>
+            <option value="draft">Picture of the draft (SVG)</option>
+            <option value="steps">Instructions (Markdown)</option>
+          </select>
+        </label>
+        <input type="file" id="file" accept=".heddle,.wif,.txt" hidden />
+      </div>
+    </header>
+
+    <main>
+      <section class="writing" aria-label="Pattern">
+        <div class="editor">
+          <pre id="highlight" aria-hidden="true"></pre>
+          <textarea id="source" aria-label="Heddle source" aria-describedby="verdict" spellcheck="false" autocapitalize="off" autocomplete="off" wrap="soft"></textarea>
+        </div>
+        <div id="report">
+          <p id="verdict" role="status"></p>
+          <ul id="messages"></ul>
+          <dl id="facts"></dl>
+        </div>
+      </section>
+
+      <section class="seeing" aria-label="Result">
+        <div class="tabs" role="tablist" aria-label="What to look at">
+          <button type="button" role="tab" data-tab="cloth">Cloth</button>
+          <button type="button" role="tab" data-tab="back">Back</button>
+          <button type="button" role="tab" data-tab="draft">Draft</button>
+          <button type="button" role="tab" data-tab="steps">Instructions</button>
+          <button type="button" role="tab" data-tab="loom">At the loom</button>
+          <button type="button" role="tab" data-tab="paint">Paint</button>
+        </div>
+        <div id="stale" hidden>This is the last version that worked.</div>
+
+        <div id="panel-picture" class="panel" role="tabpanel" tabindex="0">
+          <div class="bar">
+            <label class="field">
+              <span>Show</span>
+              <select id="extent">
+                <option value="24">24 threads</option>
+                <option value="48" selected>48 threads</option>
+                <option value="96">96 threads</option>
+                <option value="whole">Whole cloth</option>
+              </select>
+            </label>
+            <span id="readout">Point at the cloth to see which threads cross there.</span>
+          </div>
+          <div id="picture"></div>
+        </div>
+
+        <div id="panel-steps" class="panel" role="tabpanel" tabindex="0" hidden>
+          <div class="bar"><button type="button" id="print">Print</button></div>
+          <article id="steps"></article>
+        </div>
+
+        <div id="panel-loom" class="panel" role="tabpanel" tabindex="0" hidden>
+          <div class="pick">
+            <p id="pick-count" aria-live="polite"></p>
+            <p id="pick-press"></p>
+            <p id="pick-lift"></p>
+            <div class="buttons">
+              <button type="button" id="pick-back">Back</button>
+              <button type="button" id="pick-next" class="main">Next pick</button>
+              <button type="button" id="pick-restart">Start again</button>
+            </div>
+            <p class="hint">The arrow keys work too, and your place is kept when you close the page.</p>
+            <div id="pick-picture"></div>
+          </div>
+        </div>
+
+        <div id="panel-paint" class="panel" role="tabpanel" tabindex="0" hidden>
+          <p class="hint">Fill the squares where the warp should be on top. Heddle works out how to thread the loom for it.</p>
+          <div class="bar">
+            <label class="field"><span>Ends</span><input type="number" id="paint-ends" min="2" max="40" /></label>
+            <label class="field"><span>Picks</span><input type="number" id="paint-picks" min="2" max="40" /></label>
+            <button type="button" id="paint-copy">Copy this cloth</button>
+            <button type="button" id="paint-invert">Swap all</button>
+            <button type="button" id="paint-clear">Clear</button>
+          </div>
+          <div class="painting">
+            <div id="canvas" role="application" tabindex="0" aria-label="Drawdown. Move with the arrow keys and press space to fill or empty a square."></div>
+            <div>
+              <div id="paint-preview"></div>
+              <p id="paint-answer" role="status"></p>
+              <label class="check"><input type="checkbox" id="paint-pairs" /> Press two treadles at a time</label>
+              <button type="button" id="paint-use" class="main">Write this as a draft</button>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer>
+      <p>Everything happens on this page. Nothing you write is sent anywhere.</p>
+    </footer>
+    <script>
+      %SCRIPT%
+    </script>
+  </body>
+</html>

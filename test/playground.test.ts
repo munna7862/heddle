@@ -1,0 +1,67 @@
+import assert from "node:assert/strict";
+import { describe, test } from "node:test";
+import { highlight } from "../playground/src/highlight.ts";
+import { renderMarkdown } from "../playground/src/markdown.ts";
+import { Painting } from "../playground/src/painting.ts";
+import { compile } from "../src/lang/compiler.ts";
+import { forRandomCases } from "./support/random.ts";
+
+/** The text a browser would show for some HTML. */
+function textOf(html: string): string {
+  return html.replace(/<[^>]*>/g, "").replace(/&#(\d+);/g, (_, code) => String.fromCharCode(Number(code)));
+}
+
+describe("colouring the source", () => {
+  test("marks each kind of word", () => {
+    const html = highlight('colour x = #123456 // note\nwarp: x "a<b"', []);
+    assert.equal(
+      html,
+      [
+        '<span class="t-word">colour</span> <span class="t-colour" style="--yarn:#123456">x</span> <span class="t-mark">=</span>',
+        '<span class="t-colour" style="--yarn:#123456">#123456</span> <span class="t-comment">// note</span>\n',
+      ].join(" ") +
+        '<span class="t-word">warp</span><span class="t-mark">:</span> <span class="t-colour" style="--yarn:#123456">x</span> <span class="t-text">&#34;a&#60;b&#34;</span>\n',
+    );
+  });
+
+  test("underlines a mistake in one piece", () => {
+    const source = "threading: 1..5";
+    const html = highlight(source, [{ severity: "error", message: "", span: { start: 11, end: 15 } }]);
+    assert.ok(html.endsWith('<span class="t-error">1<span class="t-mark">..</span>5</span>\n'), html);
+  });
+
+  test("never changes the text, whatever it is and wherever the mistakes are", () => {
+    const pieces = ["warp:", "indigo", "#abc", "// c", "\n", '"x"', '"', "<b>", "&", "(", "1..4", " ", "let", "é", "🧵", "treadling: 9"];
+    forRandomCases(2000, (random) => {
+      const source = random.list(random.int(0, 25), () => random.pick(pieces)).join(random.pick(["", " "]));
+      assert.equal(textOf(highlight(source, compile(source).diagnostics)), `${source}\n`);
+    });
+  });
+});
+
+describe("showing the instructions", () => {
+  test("turns Markdown into HTML", () => {
+    assert.equal(
+      renderMarkdown("# A <b>\n\nSome `code`.\n\n- **One** thing\n- two\n\n| A | B |\n| ---: | --- |\n| 1 | 2 |\n"),
+      [
+        "<h1>A &#60;b&#62;</h1>",
+        "<p>Some <code>code</code>.</p>",
+        "<ul><li><strong>One</strong> thing</li><li>two</li></ul>",
+        "<table><thead><tr><th>A</th><th>B</th></tr></thead><tbody><tr><td>1</td><td>2</td></tr></tbody></table>",
+      ].join("\n"),
+    );
+  });
+});
+
+describe("painting", () => {
+  test("changes one square, swaps all, and repeats to fill a larger size", () => {
+    const one = Painting.blank(2, 2).with(0, 1, true);
+    assert.equal(one.grid.toString(), ".#\n..");
+    assert.equal(one.inverted().grid.toString(), "#.\n##");
+    assert.equal(one.resized(3, 4).grid.toString(), ".#.#\n....\n.#.#");
+  });
+
+  test("puts end 1 on the right", () => {
+    assert.match(Painting.blank(1, 3).with(0, 0, true).draw(undefined), /d="M2 0h1v1h-1z"/);
+  });
+});
