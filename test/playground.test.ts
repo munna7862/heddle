@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { describe, test } from "node:test";
 import { highlight } from "../playground/src/highlight.ts";
 import { renderMarkdown } from "../playground/src/markdown.ts";
@@ -63,5 +64,23 @@ describe("painting", () => {
 
   test("puts end 1 on the right", () => {
     assert.match(Painting.blank(1, 3).with(0, 0, true).draw(undefined), /d="M2 0h1v1h-1z"/);
+  });
+});
+
+describe("the page and its script", () => {
+  const read = (file: string): string => readFileSync(new URL(`../playground/src/${file}`, import.meta.url), "utf8");
+  const TAGS: Record<string, string> = { Paragraph: "p", UList: "ul", DList: "dl" };
+
+  // The script stops at once if one of these is missing, and only a browser would notice.
+  test("the script asks for elements that the page has", () => {
+    const page = read("index.html");
+    const asked = [...read("app.ts").matchAll(/\belement\("([\w-]+)", HTML(\w*)Element\)/g)];
+    assert.ok(asked.length > 25);
+    for (const [, id, type] of asked) {
+      const tag = page.match(new RegExp(`<(\\w+)[^>]*\\bid="${id}"`))?.[1];
+      assert.ok(tag, `the page has no ${id}`);
+      if (type) assert.equal(tag, TAGS[type!] ?? type!.toLowerCase(), id);
+    }
+    for (const [, id] of read("app.ts").matchAll(/\bonClick\("([\w-]+)"/g)) assert.match(page, new RegExp(`<button[^>]*\\bid="${id}"`));
   });
 });

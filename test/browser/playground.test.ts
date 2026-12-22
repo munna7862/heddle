@@ -31,6 +31,8 @@ describe("the playground", () => {
 
   async function open(options: Parameters<Browser["newPage"]>[0]): Promise<Page> {
     const opened = await browser.newPage({ viewport: { width: 1360, height: 900 }, ...options });
+    // Nothing here is slow, so a wait this long means that something is wrong.
+    opened.setDefaultTimeout(5000);
     opened.on("pageerror", (error) => faults.push(String(error)));
     opened.on("console", (message) => message.type() === "error" && faults.push(message.text()));
     opened.on("request", (request) => /^(file|data|blob):/.test(request.url()) || faults.push(`asked for ${request.url()}`));
