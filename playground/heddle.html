@@ -367,6 +367,12 @@ main {
   border: 1px solid var(--line);
 }
 
+/* Under the picture, so that a longer or shorter text never moves the picture. */
+#readout {
+  margin: 10px 0 0;
+  color: var(--soft);
+}
+
 #steps {
   max-width: 68ch;
 }
@@ -584,9 +590,9 @@ body.dropping main {
                 <option value="whole">Whole cloth</option>
               </select>
             </label>
-            <span id="readout">Point at the cloth to see which threads cross there.</span>
           </div>
           <div id="picture"></div>
+          <p id="readout"></p>
         </div>
 
         <div id="panel-steps" class="panel" role="tabpanel" tabindex="0" hidden>

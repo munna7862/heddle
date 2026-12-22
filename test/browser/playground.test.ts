@@ -110,16 +110,17 @@ describe("the playground", () => {
     assert.equal(await page.textContent("#readout"), "End 1, on shaft 1, goes over pick 1.");
     await page.mouse.move(right - cell / 2, box.y + box.height - cell * 1.5);
     assert.equal(await page.textContent("#readout"), "End 1, on shaft 1, goes under pick 2.");
+    assert.deepEqual(await page.locator("#picture svg").boundingBox(), box, "the picture stays put under the pointer");
     noFaults();
   });
 
-  test("the whole picture fits in the window, first pick included", async () => {
+  test("the whole picture and its caption fit in the window", async () => {
     for (const [width, height] of [[1360, 900], [1024, 700]] as const) {
       await page.setViewportSize({ width, height });
       for (const tab of ["cloth", "back", "draft"]) {
         await page.click(`[data-tab=${tab}]`);
-        const box = (await page.locator("#picture").boundingBox())!;
-        assert.ok(box.y + box.height <= height, `${tab} ends at ${box.y + box.height} in a window ${height} high`);
+        const box = (await page.locator("#readout").boundingBox())!;
+        assert.ok(box.y + box.height <= height, `${tab} and its caption end at ${box.y + box.height} in a window ${height} high`);
       }
     }
     noFaults();
