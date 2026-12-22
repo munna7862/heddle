@@ -9,12 +9,19 @@
     "node": ">=22.18"
   },
   "scripts": {
-    "typecheck": "tsc --noEmit",
-    "test": "node --test"
+    "typecheck": "tsc --noEmit && tsc --noEmit -p playground",
+    "test": "node --test \"test/*.test.ts\"",
+    "build": "node scripts/build-playground.ts",
+    "build:check": "node scripts/build-playground.ts --check",
+    "test:browser": "node --test \"test/browser/*.test.ts\""
   },
   "devDependencies": {
     "@types/node": "22.20.8",
     "esbuild": "0.28.2",
+    "playwright-core": "1.66.1",
     "typescript": "7.1.2"
+  },
+  "bin": {
+    "heddle": "src/cli.ts"
   }
 }

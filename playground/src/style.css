@@ -1,0 +1,512 @@
+:root {
+  --paper: #f4f6f8;
+  --sheet: #ffffff;
+  --ink: #1b2130;
+  --soft: #5a6375;
+  --line: #ccd3dc;
+  --indigo: #2f3e75;
+  --indigo-ink: #ffffff;
+  --madder: #a82a34;
+  --weld: #8a6100;
+  --leaf: #2f6b3a;
+  --mark: #e4e9f4;
+  --code: ui-monospace, "Cascadia Code", "SF Mono", Menlo, Consolas, monospace;
+  --body: system-ui, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
+  color-scheme: light;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --paper: #151922;
+    --sheet: #1d222d;
+    --ink: #e8ebf1;
+    --soft: #a3acbd;
+    --line: #39414f;
+    --indigo: #9fb0ee;
+    --indigo-ink: #12162a;
+    --madder: #f08a90;
+    --weld: #e3b94f;
+    --leaf: #8fcf9b;
+    --mark: #2a3246;
+    color-scheme: dark;
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+html,
+body {
+  margin: 0;
+}
+
+body {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  background: var(--paper);
+  color: var(--ink);
+  font: 16px/1.5 var(--body);
+}
+
+/* The edge of the page is woven from whatever is being designed. */
+#selvedge {
+  height: 40px;
+  background-color: var(--indigo);
+  background-repeat: repeat;
+  border-bottom: 1px solid var(--line);
+}
+
+header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 16px;
+  padding: 16px 24px 12px;
+}
+
+h1 {
+  margin: 0;
+  font-size: 28px;
+  line-height: 1.2;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+}
+
+header p {
+  margin: 0;
+  color: var(--soft);
+}
+
+.actions,
+.bar,
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+
+.actions {
+  margin-left: auto;
+}
+
+.field {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--soft);
+  font-size: 14px;
+}
+
+button,
+select,
+input[type="number"] {
+  min-height: 36px;
+  padding: 4px 12px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--sheet);
+  color: var(--ink);
+  font: inherit;
+  font-size: 14px;
+}
+
+select {
+  max-width: 220px;
+}
+
+input[type="number"] {
+  width: 72px;
+}
+
+button {
+  cursor: pointer;
+}
+
+button:hover,
+select:hover {
+  border-color: var(--soft);
+}
+
+button.main {
+  background: var(--indigo);
+  border-color: var(--indigo);
+  color: var(--indigo-ink);
+  font-weight: 600;
+}
+
+:focus-visible {
+  outline: 2px solid var(--indigo);
+  outline-offset: 2px;
+}
+
+main {
+  flex: 1;
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+  gap: 24px;
+  padding: 8px 24px 24px;
+  align-items: start;
+}
+
+/* Editor: coloured text lies exactly under a text box whose own text is see-through. */
+.editor {
+  position: relative;
+  height: 420px;
+  resize: vertical;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--sheet);
+}
+
+.editor:focus-within {
+  border-color: var(--indigo);
+  box-shadow: 0 0 0 1px var(--indigo);
+}
+
+#highlight,
+#source {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 16px;
+  border: 0;
+  background: none;
+  font: 14px/1.65 var(--code);
+  font-variant-ligatures: none;
+  letter-spacing: 0;
+  tab-size: 4;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+  overflow-x: hidden;
+  overflow-y: scroll;
+  scrollbar-gutter: stable;
+}
+
+#highlight {
+  pointer-events: none;
+  scrollbar-color: transparent transparent;
+}
+
+#source {
+  resize: none;
+  color: transparent;
+  caret-color: var(--ink);
+  outline: none;
+}
+
+#source::selection {
+  background: color-mix(in srgb, var(--indigo) 30%, transparent);
+}
+
+.t-word {
+  color: var(--indigo);
+  font-weight: 600;
+}
+.t-text {
+  color: var(--leaf);
+}
+.t-comment {
+  color: var(--soft);
+  font-style: italic;
+}
+.t-mark {
+  color: var(--soft);
+}
+.t-colour {
+  text-decoration: underline 4px var(--yarn);
+  text-underline-offset: 3px;
+  text-decoration-skip-ink: none;
+}
+.t-error {
+  text-decoration: underline wavy 1.5px var(--madder);
+  text-underline-offset: 3px;
+  background: color-mix(in srgb, var(--madder) 14%, transparent);
+}
+.t-warning {
+  text-decoration: underline wavy 1.5px var(--weld);
+  text-underline-offset: 3px;
+}
+
+#verdict {
+  margin: 16px 0 0;
+  font-size: 18px;
+  font-weight: 600;
+}
+#verdict.good {
+  color: var(--leaf);
+}
+#verdict.bad {
+  color: var(--madder);
+}
+
+#messages {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+#messages li {
+  margin-top: 12px;
+}
+#messages button {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  text-align: left;
+  font-size: 16px;
+}
+#messages button:hover .where {
+  text-decoration: underline;
+}
+#messages .where {
+  color: var(--madder);
+  font: 13px var(--code);
+}
+#messages .warning .where {
+  color: var(--weld);
+}
+#messages .help {
+  display: block;
+  color: var(--soft);
+  font-size: 14px;
+}
+
+#facts {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 4px 16px;
+  margin: 12px 0 0;
+  font-size: 14px;
+}
+#facts dt {
+  color: var(--soft);
+}
+#facts dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.tabs {
+  display: flex;
+  overflow-x: auto;
+  border-bottom: 1px solid var(--line);
+}
+.tabs button {
+  flex: none;
+  min-height: 40px;
+  border: 0;
+  border-bottom: 3px solid transparent;
+  border-radius: 0;
+  background: none;
+  color: var(--soft);
+}
+.tabs button:hover {
+  color: var(--ink);
+}
+.tabs button[aria-selected="true"] {
+  border-bottom-color: var(--indigo);
+  color: var(--ink);
+  font-weight: 600;
+}
+.tabs button:focus-visible {
+  outline-offset: -3px;
+}
+
+.panel {
+  padding-top: 12px;
+}
+.bar {
+  margin-bottom: 12px;
+}
+#stale {
+  margin-top: 12px;
+  padding: 8px 12px;
+  background: var(--mark);
+  font-size: 14px;
+}
+#readout,
+.hint {
+  color: var(--soft);
+  font-size: 14px;
+}
+.hint {
+  margin: 0 0 12px;
+}
+
+#picture svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: 78vh;
+}
+#picture.is-draft {
+  padding: 8px;
+  background: #ffffff;
+  border: 1px solid var(--line);
+}
+
+#steps {
+  max-width: 68ch;
+}
+#steps h1 {
+  font-size: 24px;
+}
+#steps h2 {
+  margin: 28px 0 8px;
+  font-size: 18px;
+}
+#steps table {
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+#steps th,
+#steps td {
+  padding: 3px 16px 3px 0;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+}
+#steps code {
+  font: 14px var(--code);
+}
+#steps ul {
+  padding-left: 20px;
+}
+
+.pick {
+  max-width: 520px;
+}
+#pick-count {
+  margin: 8px 0 0;
+  color: var(--soft);
+}
+#pick-press {
+  margin: 0;
+  font-size: 44px;
+  line-height: 1.2;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+}
+#pick-lift {
+  margin: 4px 0 16px;
+  font-size: 18px;
+}
+#pick-lift .yarn {
+  display: inline-block;
+  width: 0.9em;
+  height: 0.9em;
+  margin-right: 6px;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  vertical-align: -0.1em;
+}
+#pick-picture svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.pick .buttons {
+  margin: 16px 0;
+}
+#pick-next {
+  min-height: 48px;
+  padding: 4px 28px;
+  font-size: 18px;
+}
+
+.painting {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  gap: 24px;
+}
+#canvas {
+  touch-action: none;
+  cursor: crosshair;
+}
+#canvas svg,
+#paint-preview svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 16px;
+  font-size: 14px;
+}
+
+footer {
+  padding: 0 24px 16px;
+  color: var(--soft);
+  font-size: 14px;
+}
+footer p {
+  margin: 0;
+}
+
+body.dropping main {
+  outline: 3px dashed var(--indigo);
+  outline-offset: -6px;
+}
+
+@media (max-width: 860px) {
+  main {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 8px 16px 24px;
+  }
+  header {
+    padding: 12px 16px 8px;
+  }
+  .actions {
+    margin-left: 0;
+  }
+  .editor {
+    height: 300px;
+  }
+  #source,
+  #highlight {
+    /* Phones zoom the page in on text boxes smaller than this. */
+    font-size: 16px;
+  }
+  footer {
+    padding: 0 16px 16px;
+  }
+}
+
+@media (max-width: 520px) {
+  .painting {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media print {
+  #selvedge,
+  header,
+  footer,
+  .writing,
+  .tabs,
+  .bar,
+  #stale {
+    display: none !important;
+  }
+  main {
+    display: block;
+    padding: 0;
+  }
+  body {
+    background: #fff;
+    color: #000;
+  }
+}
