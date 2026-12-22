@@ -49,3 +49,6 @@ because plenty of weavers read it the other way.
 
 **12. The licence is MIT.** It is short, widely understood, and lets a weaver or a
 company use the tool without asking.
+
+**13. Comments start with `//`, not `#`.** `#` already starts a colour, and `#add`
+or `#bad` is both a valid colour and a plausible comment.

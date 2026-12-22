@@ -5,7 +5,7 @@ A Heddle file describes one draft. This is a whole one:
 ```heddle
 draft "Rosepath"
 
-let rose = point(1..4)            # 1 2 3 4 3 2
+let rose = point(1..4)            // 1 2 3 4 3 2
 
 threading: rose * 4
 tieup:     twill(2/2)
@@ -15,8 +15,8 @@ warp: indigo
 weft: cream
 ```
 
-Line breaks and spaces only separate things. `#` starts a comment that runs to
-the end of the line, unless a colour such as `#22335a` follows it directly.
+Line breaks and spaces only separate things. `//` starts a comment that runs to
+the end of the line.
 
 ## Statements
 
@@ -77,7 +77,7 @@ let A = 1 2 1 2
 let B = 3 4 3 4
 threading: A B A A
 
-let unit(k) = 1 k 2 k              # one block of summer and winter
+let unit(k) = 1 k 2 k              // one block of summer and winter
 threading: unit(3) * 2 unit(4)
 ```
 
