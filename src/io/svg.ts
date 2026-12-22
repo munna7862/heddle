@@ -1,5 +1,6 @@
-import { cycle, type Colour, type Draft, type NumberSet } from "../core/draft.ts";
+import { cycle, pickRepeat, type Colour, type Draft, type NumberSet } from "../core/draft.ts";
 import { runs } from "../core/floats.ts";
+import { lcm } from "../core/math.ts";
 import { weave } from "../core/weave.ts";
 import { windowOf, type ViewOptions, type Window } from "./view.ts";
 
@@ -19,7 +20,7 @@ const PAPER = "#ffffff";
  */
 export function drawDraft(draft: Draft, options: SvgOptions = {}): string {
   const cell = options.cell ?? 12;
-  const view = windowOf(draft, options);
+  const view = windowOf(draft, options, 24);
   const grid = weave(draft, view.picks, view.ends);
   const { lift } = draft;
   const sideWidth = lift.kind === "treadles" ? draft.treadles : draft.shafts;
@@ -51,11 +52,17 @@ export function drawDraft(draft: Draft, options: SvgOptions = {}): string {
     for (const number of cycle(side, view.pickAt(row))) filled.square(sideLeft + number - 1, clothTop + row);
   }
 
+  // Heavy lines show where each repeat ends.
+  const repeatEnds = lcm(draft.threading.length, draft.warp.length);
+  const repeatPicks = lcm(pickRepeat(draft), draft.weft.length);
+  const acrossAt = (line: number): boolean => (options.firstEnd === "left" ? line : view.ends - line) % repeatEnds === 0;
+  const alongAt = (line: number): boolean => (options.firstPick === "bottom" ? view.picks - line : line) % repeatPicks === 0;
+  const never = (): boolean => false;
   const lines = [
-    gridLines(0, threadingTop, view.ends, draft.shafts),
-    gridLines(0, clothTop, view.ends, view.picks),
-    gridLines(sideLeft, clothTop, sideWidth, view.picks),
-    ...(lift.kind === "treadles" ? [gridLines(sideLeft, threadingTop, sideWidth, draft.shafts)] : []),
+    gridLines(0, threadingTop, view.ends, draft.shafts, acrossAt, never),
+    gridLines(0, clothTop, view.ends, view.picks, acrossAt, alongAt),
+    gridLines(sideLeft, clothTop, sideWidth, view.picks, never, alongAt),
+    ...(lift.kind === "treadles" ? [gridLines(sideLeft, threadingTop, sideWidth, draft.shafts, never, never)] : []),
   ];
   const body = [
     `<rect x="-1" y="-1" width="${width + 2}" height="${height + 2}" fill="${PAPER}"/>`,
@@ -142,18 +149,25 @@ function colourBars(draft: Draft, view: Window, clothTop: number, weftLeft: numb
   ];
 }
 
-/** The lines of a squared area: light ones between cells, and heavy ones every four and around the edge. */
-function gridLines(x: number, y: number, columns: number, rows: number): { light: string; heavy: string } {
+/** The lines of a squared area: light ones between cells, and heavy ones around the edge and wherever asked. */
+function gridLines(
+  x: number,
+  y: number,
+  columns: number,
+  rows: number,
+  isHeavyColumn: (line: number) => boolean,
+  isHeavyRow: (line: number) => boolean,
+): { light: string; heavy: string } {
   let light = "";
   let heavy = "";
   for (let i = 0; i <= columns; i++) {
     const line = `M${round(x + i)} ${round(y)}v${rows}`;
-    if (i === 0 || i === columns) heavy += line;
+    if (i === 0 || i === columns || isHeavyColumn(i)) heavy += line;
     else light += line;
   }
   for (let i = 0; i <= rows; i++) {
     const line = `M${round(x)} ${round(y + i)}h${columns}`;
-    if (i === 0 || i === rows) heavy += line;
+    if (i === 0 || i === rows || isHeavyRow(i)) heavy += line;
     else light += line;
   }
   return { light, heavy };

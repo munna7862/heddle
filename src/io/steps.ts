@@ -12,6 +12,9 @@ export function writeSteps(draft: Draft): string {
 
   const loom = draft.lift.kind === "treadles" ? `${count(draft.shafts, "shaft")} and ${count(draft.treadles, "treadle")}` : count(draft.shafts, "shaft");
   out.push(`${count(ends, "end")} by ${count(picks, "pick")}, on ${loom} with a ${draft.shed} shed.`);
+  if (draft.ends === undefined || draft.picks === undefined) {
+    out.push("", "This is the smallest piece that shows the whole pattern. Add `ends` and `picks` to the draft to get instructions for a cloth of your own size.");
+  }
   for (const note of draft.notes) out.push("", note);
 
   if (problems.length > 0) {
@@ -29,7 +32,7 @@ export function writeSteps(draft: Draft): string {
   for (let shaft = 1; shaft <= draft.shafts; shaft++) out.push(`| ${shaft} | ${heddles.get(shaft) ?? 0} |`);
   out.push("", "The shaft for each end, starting from end 1 at the right:", "");
   const threading = draft.threading.map((set) => setText(set));
-  out.push(...repeated(threading, ends, (steps) => [inFours(steps)], "end"));
+  out.push(...repeated(threading, ends, (steps) => inRows(steps), "end"));
 
   let step = 3;
   if (draft.lift.kind === "treadles") {
@@ -40,9 +43,8 @@ export function writeSteps(draft: Draft): string {
   out.push("", `## ${step}. Weave`, "");
   out.push(...colourTotals(draft.weft, picks, "pick"), "");
   if (tabby) {
-    const [odd, even] = tabby.map((shafts) => list(shafts));
     const verb = draft.shed === "rising" ? "raise" : "lower";
-    out.push(`For a plain weave hem, ${verb} ${shaftsWord(tabby[0])} ${odd}, then ${shaftsWord(tabby[1])} ${even}, and repeat.`, "");
+    out.push(`For a plain weave hem, ${verb} ${shaftNames(tabby[0])}, then ${shaftNames(tabby[1])}, and repeat.`, "");
   }
   out.push(...picksInOrder(draft, picks));
   return `${out.join("\n")}\n`;
@@ -127,16 +129,27 @@ function setText(set: NumberSet): string {
   return set.length === 0 ? "none" : set.join("+");
 }
 
-/** Groups steps in fours, which is how most weavers thread and check their work. */
-function inFours(steps: readonly string[]): string {
-  const groups: string[] = [];
-  for (let i = 0; i < steps.length; i += 4) groups.push(steps.slice(i, i + 4).join(" "));
-  return `\`${groups.join(" · ")}\``;
+/** Groups steps in fours, which are easy to count and check, with five groups to a line. */
+function inRows(steps: readonly string[]): string[] {
+  const GROUP = 4;
+  const ROW = GROUP * 5;
+  const rows: string[] = [];
+  for (let from = 0; from < steps.length; from += ROW) {
+    const row = steps.slice(from, from + ROW);
+    const groups = Array.from({ length: Math.ceil(row.length / GROUP) }, (_, i) => row.slice(i * GROUP, (i + 1) * GROUP).join(" "));
+    const place = steps.length > ROW ? `ends ${from + 1} to ${from + row.length}: ` : "";
+    rows.push(`- ${place}\`${groups.join(" · ")}\``);
+  }
+  return rows;
 }
 
 const list = (numbers: readonly number[]): string => numbers.join(", ");
-const shaftsWord = (shafts: readonly number[]): string => (shafts.length === 1 ? "shaft" : "shafts");
 const capital = (text: string): string => text[0]!.toUpperCase() + text.slice(1);
+
+function shaftNames(shafts: readonly number[]): string {
+  if (shafts.length === 1) return `shaft ${shafts[0]}`;
+  return `shafts ${list(shafts.slice(0, -1))} and ${shafts.at(-1)}`;
+}
 
 function count(n: number, noun: string): string {
   return `${n.toLocaleString("en-US")} ${noun}${n === 1 ? "" : "s"}`;

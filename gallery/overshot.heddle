@@ -1,0 +1,17 @@
+draft "Overshot"
+note "A thick pattern weft floats over a plain ground, with a thin plain weave pick between every two pattern picks. If the pattern weft were cut away, a whole cloth would be left."
+
+// Odd and even shafts take turns right across, so plain weave is always possible.
+let A = (1 2) * 3
+let B = (3 2) * 3
+let C = (3 4) * 3
+let D = (1 4) * 3
+
+threading: A B C D C B
+
+// Treadles 1 to 4 weave the pattern, and 5 and 6 the ground.
+tieup:     1+2 2+3 3+4 1+4  1+3 2+4
+treadling: interleave(1 * 6 2 * 6 3 * 6 4 * 6 3 * 6 2 * 6, 5 6)
+
+warp: cream
+weft: madder cream

@@ -1,0 +1,367 @@
+import assert from "node:assert/strict";
+import { readdirSync, readFileSync } from "node:fs";
+import { describe, test } from "node:test";
+import { check } from "../src/core/checks.ts";
+import { clothSize, cycle, liftPlan, type Draft } from "../src/core/draft.ts";
+import { weave } from "../src/core/weave.ts";
+import { writeSteps } from "../src/io/steps.ts";
+import { drawCloth, drawDraft, escapeXml } from "../src/io/svg.ts";
+import { colourCloth, textDraft } from "../src/io/terminal.ts";
+import { readWif, WifError } from "../src/io/wif-read.ts";
+import { writeWif } from "../src/io/wif-write.ts";
+import { compile } from "../src/lang/compiler.ts";
+import { makeDraft, randomDraft, sets } from "./support/drafts.ts";
+import { forRandomCases } from "./support/random.ts";
+
+const twill = makeDraft({
+  title: "Twill",
+  threading: sets(1, 2, 3, 4),
+  lift: { kind: "treadles", tieup: sets([1, 2], [2, 3], [3, 4], [1, 4]), treadling: sets(1, 2, 3, 4) },
+  warp: ["#112233"],
+  weft: ["#ddeeff"],
+});
+
+/** What each crossing of a cloth looks like: the colour of the thread on top. */
+function colours(draft: Draft, picks: number, ends: number): string[][] {
+  const grid = weave(draft, picks, ends);
+  return Array.from({ length: picks }, (_, p) =>
+    Array.from({ length: ends }, (_, e) => (grid.warpUp(p, e) ? cycle(draft.warp, e) : cycle(draft.weft, p))),
+  );
+}
+
+describe("WIF", () => {
+  test("a file read back weaves the same cloth in the same colours", () => {
+    forRandomCases(400, (random) => {
+      const draft = randomDraft(random);
+      const { ends, picks } = clothSize(draft);
+      if (ends * picks > 40_000) return;
+      const { draft: again, warnings } = readWif(writeWif(draft));
+      assert.deepEqual(warnings, []);
+      assert.deepEqual(clothSize(again), { ends, picks });
+      assert.deepEqual(colours(again, picks, ends), colours(draft, picks, ends));
+      assert.deepEqual([again.title, again.notes, again.shafts, again.shed], [draft.title, draft.notes, draft.shafts, draft.shed]);
+    });
+  });
+
+  // Written by hand from the specification, not by this program.
+  const BY_HAND = `; a comment
+[wif]
+version=1.1
+[Contents]
+Threading=yes
+[TREADLING]
+2=2 ; second pick
+1=1
+3=1
+4=2,1
+[TIEUP]
+1=1,3
+2=4,2
+[THREADING]
+1=1
+2=2
+3=3
+4=4
+5=1,3
+[WARP]
+Threads=6
+Color=2
+[WEFT]
+Threads=4
+Color=1,0,0,0
+[WEAVING]
+Treadles=2
+SHAFTS=4
+rising shed=ON
+[COLOR PALETTE]
+Range=0,999
+Entries=2
+[COLOR TABLE]
+1=999,0,0
+2=0,0,999
+[WARP COLORS]
+3=1
+[TEXT]
+TITLE=By hand
+[PRIVATE SOMETHING]
+Threads=9
+`;
+
+  test("reads what the format allows: any order, any case, comments, gaps and scaled colours", () => {
+    const { draft, warnings } = readWif(BY_HAND);
+    assert.deepEqual(warnings, []);
+    assert.equal(draft.title, "By hand");
+    assert.deepEqual(draft.threading, [[1], [2], [3], [4], [1, 3], []]);
+    assert.deepEqual(liftPlan(draft), [[1, 3], [2, 4], [1, 3], [1, 2, 3, 4]]);
+    assert.deepEqual(draft.warp, ["#0000ff", "#0000ff", "#ff0000", "#0000ff", "#0000ff", "#0000ff"]);
+    assert.deepEqual(draft.weft, ["#ff0000"]);
+    assert.deepEqual([draft.shed, draft.shafts, draft.treadles, draft.ends, draft.picks], ["rising", 4, 2, 6, 4]);
+    assert.deepEqual(readWif(BY_HAND.replaceAll("\n", "\r\n")).draft, draft);
+  });
+
+  test("a lift plan is read when there is no treadling", () => {
+    const plan = makeDraft({ threading: sets(1, 2), lift: { kind: "plan", plan: sets(1, 2, 0) }, shed: "sinking" });
+    const { draft } = readWif(writeWif(plan));
+    assert.deepEqual(draft.lift, plan.lift);
+    assert.equal(draft.shed, "sinking");
+  });
+
+  test("a cloth spelt out thread by thread is folded back into its repeat", () => {
+    const { draft } = readWif(writeWif({ ...twill, ends: 42, picks: 5 }));
+    assert.equal(draft.threading.length, 4);
+    // Five picks of a four-pick treadling are not enough to call it a repeat.
+    assert.equal(draft.lift.kind === "treadles" && draft.lift.treadling.length, 5);
+  });
+
+  test("says what is odd about a file but reads it", () => {
+    const warningsFor = (change: (text: string) => string): readonly string[] => readWif(change(BY_HAND)).warnings;
+    assert.match(warningsFor((t) => t.replace("rising shed=ON\n", ""))[0]!, /does not say whether shafts rise or sink/);
+    assert.match(warningsFor((t) => t.replace("Threads=6\n", ""))[0]!, /does not give the number of threads, so 5/);
+    assert.match(warningsFor((t) => t.replace("Threads=6", "Threads=3"))[0]!, /\[THREADING\] lists 2 more than the 3/);
+    assert.match(warningsFor((t) => t.replace("SHAFTS=4", "Shafts=2"))[0]!, /says 2 shafts but uses shaft 4/);
+    assert.match(warningsFor((t) => t.replace("3=3\n", "3=3\n3=2\n"))[0]!, /repeats "3"/);
+    assert.match(warningsFor((t) => t.replace("999,0,0", "red"))[0]!, /colour 1 is not three numbers/);
+  });
+
+  test("explains why a file cannot be read", () => {
+    const fails = (text: string, message: RegExp): void => {
+      assert.throws(() => readWif(text), (error) => error instanceof WifError && message.test(error.message));
+    };
+    fails("hello", /not a WIF file/);
+    fails("[WIF]\nVersion=1.1", /no \[THREADING\]/);
+    fails("[THREADING]\n1=1\n[WEFT]\nThreads=2", /neither a \[TIEUP\]/);
+    fails("[THREADING]\n1=1", /how many threads the weft has/);
+    fails(BY_HAND.replace("3=3", "3=x"), /"x" in \[THREADING\] is not a number/);
+    fails(BY_HAND.replace("3=3", "3=99999"), /the most is 1,024/);
+    fails(BY_HAND.replace("Threads=6", "Threads=99999999"), /the most is 100,000/);
+  });
+
+  test("a damaged file is read or refused, never a crash", () => {
+    forRandomCases(1500, (random) => {
+      const lines = BY_HAND.split("\n");
+      for (let i = random.int(1, 4); i > 0; i--) {
+        const at = random.int(0, lines.length - 1);
+        lines[at] = random.pick(["", "=", "[", "[]", "9=9,9", "Threads=0", "1=", "x", lines[at]!.slice(0, 3), "Range=5,5"]);
+      }
+      try {
+        check(readWif(lines.join("\n")).draft);
+      } catch (error) {
+        assert.ok(error instanceof WifError, String(error));
+      }
+    });
+  });
+});
+
+/** Paints the rectangles of an SVG onto squares, to see the colour in the middle of each. */
+function paint(svg: string, columns: number, rows: number): string[][] {
+  const seen = Array.from({ length: rows }, () => Array<string>(columns).fill("none"));
+  const shapes = [...svg.matchAll(/<path fill="(#\w{6})" d="([^"]*)"\/>/g)];
+  assert.ok(shapes.length > 0);
+  for (const [, colour, data] of shapes) {
+    for (const [, x, y, w, h] of data!.matchAll(/M(\S+) (\S+?)h(\S+?)v(\S+?)h\S+?z/g)) {
+      const [left, top] = [Number(x), Number(y)];
+      for (let row = Math.ceil(top - 0.25); row + 0.25 <= top + Number(h); row++) {
+        for (let column = Math.ceil(left - 0.25); column + 0.25 <= left + Number(w); column++) {
+          if (row >= 0 && row < rows && column >= 0 && column < columns) seen[row]![column] = colour!;
+        }
+      }
+    }
+  }
+  return seen;
+}
+
+describe("pictures", () => {
+  test("the cloth shows the thread on top at every crossing", () => {
+    forRandomCases(150, (random) => {
+      const draft = randomDraft(random);
+      const [ends, picks] = [random.int(1, 20), random.int(1, 20)];
+      const expected = colours(draft, picks, ends);
+      const at = (view: object): string[][] => paint(drawCloth(draft, { ends, picks, ...view }), ends, picks);
+      assert.deepEqual(at({ firstEnd: "left" }), expected);
+      assert.deepEqual(at({}), expected.map((row) => row.toReversed()));
+      assert.deepEqual(at({ firstEnd: "left", firstPick: "bottom" }), expected.toReversed());
+    });
+  });
+
+  test("the back shows the other thread at every crossing, turned over", () => {
+    forRandomCases(100, (random) => {
+      const draft = randomDraft(random);
+      const [ends, picks] = [random.int(1, 12), random.int(1, 12)];
+      const under = colours({ ...draft, shed: draft.shed === "rising" ? "sinking" : "rising" }, picks, ends);
+      // End 1 is on the right from the front, so it is on the left from the back.
+      assert.deepEqual(paint(drawCloth(draft, { ends, picks, side: "back" }), ends, picks), under);
+    });
+  });
+
+  test("the draft is laid out as in a printed one", () => {
+    const text = textDraft({ ...twill, ends: 4, picks: 4 });
+    assert.equal(
+      text,
+      [
+        "■ · · ·  · · ■ ■",
+        "· ■ · ·  · ■ ■ ·",
+        "· · ■ ·  ■ ■ · ·",
+        "· · · ■  ■ · · ■",
+        "",
+        "· · ■ ■  ■ · · ·",
+        "· ■ ■ ·  · ■ · ·",
+        "■ ■ · ·  · · ■ ·",
+        "■ · · ■  · · · ■",
+        "",
+      ].join("\n"),
+    );
+    // The filled squares of the SVG are the same ones.
+    const svg = drawDraft({ ...twill, ends: 4, picks: 4 });
+    const filled = /<path fill="#20242c" d="([^"]*)"/.exec(svg)![1]!.match(/M/g)!.length;
+    assert.equal(filled, text.match(/■/g)!.length);
+  });
+
+  test("a title cannot break out of the picture", () => {
+    const svg = drawCloth({ ...twill, title: '</title><script>alert("1")</script>\u0000' });
+    assert.ok(!svg.includes("<script"));
+    assert.equal(escapeXml(`a&b<"'\u0001`), "a&#38;b&#60;&#34;&#39;");
+  });
+
+  test("a huge cloth is drawn only in part", () => {
+    const svg = drawCloth({ ...twill, ends: 100_000, picks: 100_000 });
+    assert.match(svg, /120 ends by 120 picks/);
+    assert.ok(drawCloth(twill, { ends: 99_999, picks: 1 }).includes("1000 ends by 1 picks"));
+  });
+
+  test("a small repeat is shown several times over", () => {
+    assert.match(drawCloth(twill), /48 ends by 48 picks/);
+    assert.match(drawCloth({ ...twill, ends: 6 }), /6 ends by 48 picks/);
+  });
+
+  test("the terminal cloth has a line for every two picks", () => {
+    const lines = colourCloth({ ...twill, ends: 4, picks: 5 }).trimEnd().split("\n");
+    assert.equal(lines.length, 3);
+    assert.equal(lines[0]!.match(/▀/g)!.length, 4);
+    // The first pick has the warp on top at ends 1 and 2, which are on the right.
+    assert.ok(lines[0]!.startsWith("\u001b[38;2;221;238;255m\u001b[48;2;221;238;255m▀"));
+  });
+});
+
+describe("instructions", () => {
+  test("say everything needed to weave it", () => {
+    const steps = writeSteps({ ...twill, notes: ["A note."], warp: ["#112233", "#112233", "#f3ead7"], ends: 26, picks: 10 });
+    for (const part of [
+      "# Twill",
+      "26 ends by 10 picks, on 4 shafts and 4 treadles with a rising shed.",
+      "A note.",
+      "- #112233: 18 ends\n- cream: 8 ends",
+      "- 8 times: 2 #112233, 1 cream\n- then: 2 #112233",
+      "| 1 | 7 |\n| 2 | 7 |\n| 3 | 6 |\n| 4 | 6 |",
+      "Thread these 4 ends 6 times:\n\n- `1 2 3 4`\n\nThen the first 2 ends of them once more.",
+      "| 4 | 1, 4 |",
+      "raise shafts 1 and 3, then shafts 2 and 4",
+      "Weave these 4 picks 2 times:",
+      "| 1 | 1 | 1, 2 |",
+    ]) {
+      assert.ok(steps.includes(part), `missing: ${part}\n\n${steps}`);
+    }
+  });
+
+  test("warn before a cloth that will not hold together", () => {
+    const steps = writeSteps(makeDraft({ threading: sets(1, 2, 3), lift: { kind: "plan", plan: sets(1, 2) } }));
+    assert.match(steps, /## Before you start\n\n- \*\*End 3 is never caught by the weft\.\*\*/);
+  });
+
+  test("following them by hand gives the cloth", () => {
+    forRandomCases(200, (random) => {
+      const draft = randomDraft(random);
+      const { ends, picks } = clothSize(draft);
+      if (ends > 400 || picks > 400) return;
+      const text = writeSteps(draft);
+      assert.deepEqual(threadingFrom(text, ends), Array.from({ length: ends }, (_, e) => cycle(draft.threading, e).join("+") || "none"));
+      const lifts = liftPlan(draft);
+      assert.deepEqual(liftsFrom(text, picks), Array.from({ length: picks }, (_, p) => cycle(lifts, p).join(", ") || "none"));
+    });
+  });
+});
+
+/** Follows the instructions for threading, repeats and leftovers included. */
+function threadingFrom(text: string, ends: number): string[] {
+  const section = text.split("The shaft for each end")[1]!.split("\n## ")[0]!;
+  const group = [...section.matchAll(/`([^`]+)`/g)].flatMap(([, row]) => row!.split(/ · | /));
+  return follow(section, group, ends);
+}
+
+/** Follows the instructions for weaving, and gives the shafts moved on each pick. */
+function liftsFrom(text: string, picks: number): string[] {
+  const section = text.split(/## \d\. Weave\n/)[1]!;
+  const rows = [...section.matchAll(/^\| \d+ \|(.*)\|$/gm)].map(([, row]) => row!.split("|").map((cell) => cell.trim()));
+  const column = section.includes("| Press |") ? 1 : 0;
+  return follow(section, rows.map((row) => row[column]!), picks);
+}
+
+function follow(section: string, group: string[], total: number): string[] {
+  const times = Number(/ (\d+) times:/.exec(section)?.[1] ?? 1);
+  const left = /Then the first (?:(\d+) )?/.exec(section);
+  const all = [...Array.from({ length: times }, () => group).flat(), ...group.slice(0, left ? Number(left[1] ?? 1) : 0)];
+  assert.equal(all.length, total);
+  return all;
+}
+
+describe("the gallery", () => {
+  const folder = new URL("../gallery/", import.meta.url);
+  const files = readdirSync(folder).filter((name) => name.endsWith(".heddle"));
+  /** What is known about each cloth from weaving books, not from this program. */
+  const FACTS: Record<string, { structure?: string; longest: number; shafts: number; plainWeave: boolean; problems?: number }> = {
+    "advancing-twill": { longest: 6, shafts: 8, plainWeave: false },
+    basket: { structure: "2/2 basket weave", longest: 2, shafts: 2, plainWeave: false },
+    "broken-twill": { longest: 3, shafts: 4, plainWeave: true },
+    damask: { longest: 5, shafts: 10, plainWeave: false },
+    denim: { structure: "3/1 twill", longest: 3, shafts: 4, plainWeave: true },
+    "double-weave": { longest: 3, shafts: 4, plainWeave: true },
+    "falls-apart": { longest: 3, shafts: 4, plainWeave: true, problems: 1 },
+    herringbone: { longest: 2, shafts: 4, plainWeave: false },
+    houndstooth: { structure: "2/2 twill", longest: 2, shafts: 4, plainWeave: true },
+    "log-cabin": { structure: "plain weave", longest: 1, shafts: 2, plainWeave: true },
+    overshot: { longest: 8, shafts: 4, plainWeave: true },
+    "plain-weave": { structure: "plain weave", longest: 1, shafts: 2, plainWeave: true },
+    rosepath: { longest: 3, shafts: 4, plainWeave: true },
+    "satin-5": { structure: "5-shaft satin, move 2", longest: 4, shafts: 5, plainWeave: false },
+    "summer-and-winter": { longest: 3, shafts: 4, plainWeave: true },
+    tartan: { structure: "2/2 twill", longest: 2, shafts: 4, plainWeave: true },
+    "twill-2-2": { structure: "2/2 twill", longest: 2, shafts: 4, plainWeave: true },
+    waffle: { longest: 7, shafts: 5, plainWeave: true },
+  };
+
+  test("every example is described here", () => {
+    assert.deepEqual(files.map((name) => name.replace(".heddle", "")).sort(), Object.keys(FACTS).sort());
+  });
+
+  for (const [name, facts] of Object.entries(FACTS)) {
+    test(name, () => {
+      const { draft, diagnostics } = compile(readFileSync(new URL(`${name}.heddle`, folder), "utf8"));
+      assert.deepEqual(diagnostics, []);
+      const report = check(draft!);
+      const lengths = Object.values(report.longest).map((float) => float.length);
+      assert.equal(Math.max(...lengths), facts.longest);
+      assert.equal(report.structure, facts.structure);
+      assert.equal(draft!.shafts, facts.shafts);
+      assert.equal(report.tabby !== undefined, facts.plainWeave);
+      assert.equal(report.problems.length, facts.problems ?? 0, report.problems.map((p) => p.message).join("\n"));
+      drawCloth(draft!);
+      drawDraft(draft!);
+      writeSteps(draft!);
+    });
+  }
+
+  test("overshot without its pattern weft is a whole cloth", () => {
+    const source = readFileSync(new URL("overshot.heddle", folder), "utf8");
+    const draft = compile(source).draft!;
+    const ground = liftPlan(draft).filter((_, pick) => pick % 2 === 1);
+    const report = check({ ...draft, lift: { kind: "plan", plan: ground } });
+    assert.equal(report.structure, "plain weave");
+    assert.ok(report.holdsTogether);
+  });
+
+  test("houndstooth, block by block", () => {
+    // The classic check on paper: four dark and four light threads each way over a 2/2 twill, worked out by hand.
+    const draft = compile(readFileSync(new URL("houndstooth.heddle", folder), "utf8")).draft!;
+    const dark = colours(draft, 8, 8).map((row) => row.map((c) => (c === draft.warp[0] ? "#" : ".")).join(""));
+    assert.deepEqual(dark, ["####..##", "#####..#", "######..", "####.##.", "##......", ".##.....", "..##....", "#..#...."]);
+  });
+});

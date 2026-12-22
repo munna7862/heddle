@@ -1,0 +1,12 @@
+draft "Log cabin"
+note "Plain weave and nothing else. The blocks come only from the order of the colours, which skips a beat where each block ends."
+
+let light_first = (cream indigo) * 6
+let dark_first  = (indigo cream) * 6
+
+threading: 1 2
+tieup:     1 2
+treadling: 1 2
+
+warp: light_first dark_first
+weft: light_first dark_first

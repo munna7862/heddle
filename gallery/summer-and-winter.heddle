@@ -1,0 +1,15 @@
+draft "Summer and winter"
+note "Light on dark on one side and dark on light on the other. Shafts 1 and 2 tie the pattern down, and each further shaft is a block of its own."
+
+let unit(block) = 1 block 2 block
+
+threading: each(unit, 3 * 3 4 * 3 3 4 3)
+// Treadles 1 and 2 weave the ground, 3 and 4 the first block, 5 and 6 the second.
+tieup:     1+2 3+4  1+3 2+3  1+4 2+4
+
+let first  = interleave(1 2, 3 4 4 3)
+let second = interleave(1 2, 5 6 6 5)
+treadling: first * 3 second * 3 first second first
+
+warp: linen
+weft: linen navy

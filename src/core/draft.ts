@@ -50,6 +50,8 @@ export interface Draft {
   readonly picks?: number;
   /** The longest float the weaver will accept, if they said. */
   readonly maxFloat?: number;
+  /** How many separate cloths the weaver means to make. Left out, one. */
+  readonly layers?: number;
 }
 
 export const DEFAULT_WARP: Colour = "#2f3e75";

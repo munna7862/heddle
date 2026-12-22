@@ -19,6 +19,7 @@ export const STATEMENT_WORDS = [
   "ends",
   "picks",
   "maxfloat",
+  "layers",
 ] as const;
 
 export type StatementWord = (typeof STATEMENT_WORDS)[number];

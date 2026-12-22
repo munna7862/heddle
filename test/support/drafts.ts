@@ -69,5 +69,6 @@ export function randomDraft(random: Random): Draft {
     ...(random.bool(0.3) ? { ends: random.int(1, 90) } : {}),
     ...(random.bool(0.3) ? { picks: random.int(1, 90) } : {}),
     ...(random.bool(0.3) ? { maxFloat: random.int(1, 9) } : {}),
+    ...(random.bool(0.2) ? { layers: random.int(1, 3) } : {}),
   };
 }

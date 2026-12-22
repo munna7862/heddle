@@ -1,0 +1,9 @@
+draft "Waffle weave"
+note "Long floats on both sides frame a hollow, and the cloth crumples into cells when it is washed. The floats are the point here."
+
+threading: point(1..5)
+tieup:     1+3+4+5 2+4+5 3+5 4 5
+treadling: point(1..5)
+
+warp: ochre
+weft: cream

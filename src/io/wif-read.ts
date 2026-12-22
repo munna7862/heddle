@@ -93,9 +93,13 @@ export function readWif(text: string): WifResult {
   return { draft, warnings };
 }
 
-/** The part of a list that repeats. A WIF file spells out every thread of the cloth. */
+/**
+ * The part of a list that repeats, since a WIF file spells out every thread of
+ * the cloth. Something seen less than twice in full is not taken for a repeat.
+ */
 function repeatOf<T>(items: readonly T[], key: (item: T) => string): T[] {
-  return items.slice(0, leadingRepeat(items.map(key)));
+  const size = leadingRepeat(items.map(key));
+  return size * 2 <= items.length ? items.slice(0, size) : [...items];
 }
 
 function withinLimit(value: number, what: string, most: number): number {

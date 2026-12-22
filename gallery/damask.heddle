@@ -1,0 +1,17 @@
+draft "Satin damask"
+note "Blocks of satin on a ground of sateen, in one colour of thread. Where the warp covers the cloth it catches the light one way, and where the weft does, the other."
+
+let A = 1..5 * 4
+let B = 6..10 * 4
+
+// Block A weaves satin while block B weaves sateen, and then they change over.
+let up   = satin(5, 2)
+let down = sateen(5, 2)
+
+threading: A B
+tieup:     up + shift(down, 5, 10)
+           down + shift(up, 5, 10)
+treadling: A B
+
+warp: cream
+weft: linen

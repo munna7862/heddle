@@ -1,0 +1,9 @@
+draft "Plain weave"
+note "Over one, under one. The simplest cloth there is, and the firmest."
+
+threading: 1 2
+tieup:     1 2
+treadling: 1 2
+
+warp: indigo
+weft: cream

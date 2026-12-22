@@ -51,7 +51,7 @@ export function check(draft: Draft): Report {
     repeat: { ends: repeat.ends, picks: repeat.picks },
     warpShare: warpShare(grid),
     tabby: tabbyShafts(draft),
-    problems: [...layerProblems(layers, grid), ...floatProblems(floats, draft.maxFloat)],
+    problems: [...layerProblems(layers, grid, draft.layers ?? 1), ...floatProblems(floats, draft.maxFloat)],
   };
 }
 
@@ -86,8 +86,7 @@ function warpShare(grid: Grid): number {
  * A layer of one thread is a loose thread, and is better described that way than
  * as a cloth of its own.
  */
-function layerProblems(layers: readonly Layer[], grid: Grid): Problem[] {
-  if (layers.length === 1) return [];
+function layerProblems(layers: readonly Layer[], grid: Grid, expected: number): Problem[] {
   const problems: Problem[] = [];
   const isLoose = (layer: Layer): boolean => layer.ends.length + layer.picks.length === 1;
   const cloths = layers.filter((layer) => !isLoose(layer));
@@ -114,14 +113,25 @@ function layerProblems(layers: readonly Layer[], grid: Grid): Problem[] {
       });
     }
   }
-  if (cloths.length > 1) {
+  if (cloths.length === expected) return problems;
+  if (cloths.length <= 1) {
+    if (expected > 1) {
+      problems.push({
+        kind: "layers",
+        message: `the draft asks for ${expected} separate layers, but they are joined into one cloth`,
+        help: "look for a pick that catches ends of another layer, or remove `layers` if one cloth is what you want",
+      });
+    }
+  } else {
     const parts = cloths.map(
       (layer, i) => `${i === 0 ? "top" : i === cloths.length - 1 ? "bottom" : "middle"}: ${threads("end", layer.ends)} with ${threads("pick", layer.picks)}`,
     );
     problems.push({
       kind: "layers",
       message: `the cloth comes off the loom as ${cloths.length} separate layers (${parts.join("; ")})`,
-      help: "fine if you want double cloth; otherwise let a thread of one layer cross into the other",
+      help: expected === 1
+          ? `if you mean to weave ${cloths.length} cloths at once, say so with \`layers ${cloths.length}\`; otherwise let a thread of one cross into the other`
+          : `the draft asks for ${expected}`,
     });
   }
   return problems;

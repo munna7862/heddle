@@ -1,0 +1,11 @@
+draft "Rosepath"
+note "A pointed threading, treadled the same way it is threaded."
+
+let rose = point(1..4)
+
+threading: rose
+tieup:     twill(2/2)
+treadling: rose
+
+warp: cream
+weft: madder

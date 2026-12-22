@@ -1,0 +1,9 @@
+draft "2/2 twill"
+note "Over two, under two, and one step along each pick. Tweed, flannel and most suits."
+
+threading: 1..4
+tieup:     twill(2/2)
+treadling: 1..4
+
+warp: charcoal
+weft: silver

@@ -1,0 +1,9 @@
+draft "Five-shaft satin"
+note "Each end dips under one pick in five, and no two dips touch. That is what makes satin smooth."
+
+threading: 1..5
+tieup:     satin(5, 2)
+treadling: 1..5
+
+warp: gold
+weft: plum

@@ -513,6 +513,7 @@ class Compiler {
     const ends = this.#numbers.get("ends")?.value;
     const picks = this.#numbers.get("picks")?.value;
     const maxFloat = this.#numbers.get("maxfloat")?.value;
+    const layers = this.#numbers.get("layers")?.value;
     const draft: Draft = {
       title: this.#title,
       notes: this.#notes,
@@ -528,6 +529,7 @@ class Compiler {
       ...(ends === undefined ? {} : { ends }),
       ...(picks === undefined ? {} : { picks }),
       ...(maxFloat === undefined ? {} : { maxFloat }),
+      ...(layers === undefined ? {} : { layers }),
     };
     this.#checkSize(draft, (plan ?? treadling)!.steps.length);
     return this.#hasErrors() ? undefined : draft;

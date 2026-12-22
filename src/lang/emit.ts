@@ -20,20 +20,22 @@ export function toSource(draft: Draft): string {
   if (draft.ends !== undefined) settings.push(`ends ${draft.ends}`);
   if (draft.picks !== undefined) settings.push(`picks ${draft.picks}`);
   if (draft.maxFloat !== undefined) settings.push(`maxfloat ${draft.maxFloat}`);
+  if (draft.layers !== undefined) settings.push(`layers ${draft.layers}`);
   if (settings.length > 0) lines.push(...settings, "");
 
-  lines.push(statement("threading", draft.threading.map(setText)));
+  const longest = "threading: ".length;
+  lines.push(statement("threading: ", draft.threading.map(setText)));
   if (lift.kind === "plan") {
-    lines.push(statement("liftplan", lift.plan.map(setText)));
+    lines.push(statement("liftplan: ".padEnd(longest), lift.plan.map(setText)));
   } else {
-    lines.push(statement("tieup", lift.tieup.map(setText)));
-    lines.push(statement("treadling", lift.treadling.map(setText)));
+    lines.push(statement("tieup: ".padEnd(longest), lift.tieup.map(setText)));
+    lines.push(statement("treadling: ", lift.treadling.map(setText)));
   }
 
   const isDefault = (colours: readonly Colour[], usual: Colour): boolean => colours.length === 1 && colours[0] === usual;
   const coloured: string[] = [];
-  if (!isDefault(draft.warp, DEFAULT_WARP)) coloured.push(statement("warp", draft.warp.map(colourText)));
-  if (!isDefault(draft.weft, DEFAULT_WEFT)) coloured.push(statement("weft", draft.weft.map(colourText)));
+  if (!isDefault(draft.warp, DEFAULT_WARP)) coloured.push(statement("warp: ", draft.warp.map(colourText)));
+  if (!isDefault(draft.weft, DEFAULT_WEFT)) coloured.push(statement("weft: ", draft.weft.map(colourText)));
   if (coloured.length > 0) lines.push("", ...coloured);
   return `${lines.join("\n")}\n`;
 }
@@ -54,11 +56,11 @@ function quote(text: string): string {
   return `"${text.replace(/[\p{Cc}\u2028\u2029]+/gu, " ").replace(/["\\]/g, "\\$&")}"`;
 }
 
-/** `word: steps`, wrapped onto further lines that are indented to match. */
-function statement(word: string, steps: readonly string[]): string {
-  const start = `${word}: `.padEnd(11);
+/** The start of a statement and its steps, wrapped onto further lines that are indented to match. */
+function statement(start: string, steps: readonly string[]): string {
   const lines = [""];
-  for (const piece of shorten(steps).split(" ")) {
+  // Break between steps, but never on either side of a `*`.
+  for (const piece of shorten(steps).split(/(?<!\*) (?!\*)/)) {
     const line = lines.at(-1)!;
     if (line !== "" && start.length + line.length + 1 + piece.length > LINE_WIDTH) lines.push(piece);
     else lines[lines.length - 1] = line === "" ? piece : `${line} ${piece}`;

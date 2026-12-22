@@ -15,6 +15,7 @@ const FOLLOWED_BY: Record<StatementWord, Token["kind"] | ":"> = {
   ends: "number",
   picks: "number",
   maxfloat: "number",
+  layers: "number",
   shed: "name",
   colour: "name",
   color: "name",
@@ -84,7 +85,8 @@ class Parser {
       case "treadles":
       case "ends":
       case "picks":
-      case "maxfloat": {
+      case "maxfloat":
+      case "layers": {
         const number = this.#take();
         if (number.kind !== "number") {
           throw new SourceError(`\`${word}\` needs a number`, span, `for example: ${word} 8`);
