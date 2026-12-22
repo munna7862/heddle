@@ -1,4 +1,5 @@
 import { DEFAULT_WARP, DEFAULT_WEFT, numberSet, type Draft, type NumberSet } from "../core/draft.ts";
+import { MAX_NUMBER, MAX_STEPS, whyTooBig } from "../core/limits.ts";
 import { lcm } from "../core/math.ts";
 import { BUILTINS, type Call } from "./builtins.ts";
 import { YARN_COLOURS } from "./colours.ts";
@@ -10,8 +11,6 @@ import type { Argument, Expression, NumberWord, Parameter, SequenceWord, Stateme
 import {
   describeSteps,
   join,
-  MAX_NUMBER,
-  MAX_STEPS,
   MAX_WORK,
   withSteps,
   type Colours,
@@ -19,12 +18,6 @@ import {
   type Step,
   type Value,
 } from "./values.ts";
-
-/** The most crossings in one repeat. More than this and the checks would take minutes. */
-export const MAX_CROSSINGS = 4_000_000;
-
-/** The most shaft movements to look up in working out the lifts of one repeat. */
-const MAX_MOVEMENTS = 20_000_000;
 
 /** Expressions inside expressions, calls included, beyond this would overflow the call stack. */
 const MAX_DEPTH = 400;
@@ -634,18 +627,8 @@ class Compiler {
   }
 
   #checkSize(draft: Draft, pickRepeat: number): void {
-    // An end on several shafts takes as long to work out as several ends.
-    const crossings = draft.threading.reduce((sum, shafts) => sum + Math.max(1, shafts.length), 0) * pickRepeat;
-    if (crossings > MAX_CROSSINGS) {
-      this.#error(
-        `one repeat has ${crossings.toLocaleString("en-US")} crossings, and the most is ${MAX_CROSSINGS.toLocaleString("en-US")}`,
-        undefined,
-        "write one repeat, and set the size of the cloth with `ends` and `picks`",
-      );
-    }
-    if (movements(draft) > MAX_MOVEMENTS) {
-      this.#error("this draft presses too many treadles with too many shafts to work out", undefined);
-    }
+    const tooBig = whyTooBig(draft);
+    if (tooBig) this.#error(tooBig.message, undefined, tooBig.help);
     const meets = [
       { word: "ends", structure: draft.threading.length, colours: draft.warp.length, set: draft.ends },
       { word: "picks", structure: pickRepeat, colours: draft.weft.length, set: draft.picks },
@@ -667,16 +650,6 @@ class AlreadyReported extends SourceError {
   constructor(span: Span) {
     super("this depends on a definition with an error", span);
   }
-}
-
-/** How many tied shafts have to be looked up to work out the lifts, as `liftPlan` does it. */
-function movements({ lift }: Draft): number {
-  if (lift.kind === "plan") return 0;
-  let total = 0;
-  for (const pressed of new Set(lift.treadling)) {
-    for (const treadle of pressed) total += lift.tieup[treadle - 1]?.length ?? 0;
-  }
-  return total;
 }
 
 function requireNumbers(value: Value, span: Span): Numbers {

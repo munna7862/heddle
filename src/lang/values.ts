@@ -20,12 +20,6 @@ export interface Colours {
 /** What an expression works out to. There is always at least one step. */
 export type Value = Numbers | Colours;
 
-/** The most steps a sequence may have. */
-export const MAX_STEPS = 100_000;
-
-/** The highest shaft or treadle number. */
-export const MAX_NUMBER = 1024;
-
 /**
  * The most steps and numbers one file may produce in all, counting those that are
  * made and then thrown away. Without this, short definitions that call each other could
