@@ -1,7 +1,8 @@
+import { MAX_NUMBER, MAX_STEPS } from "../core/limits.ts";
 import { gcd, lcm } from "../core/math.ts";
 import type { NumberSet } from "../core/draft.ts";
 import { SourceError, type Span } from "./diagnostics.ts";
-import { join, MAX_NUMBER, MAX_STEPS, withSteps, type Numbers, type Step, type Value } from "./values.ts";
+import { join, withSteps, type Numbers, type Step, type Value } from "./values.ts";
 
 /** What a built-in function can ask of the compiler. */
 export interface Call {
