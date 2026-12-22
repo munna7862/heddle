@@ -1,5 +1,5 @@
 draft "Herringbone"
-note "A twill that turns back on itself. Skipping two shafts at each turn keeps the floats short and draws a clean line between the bones."
+note "A twill that turns back on itself. Skipping a shaft at each turn keeps the floats short and draws a clean line between the bones."
 
 threading: 1..4 * 3  (2 1 4 3) * 3
 tieup:     twill(2/2)

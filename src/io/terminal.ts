@@ -1,6 +1,6 @@
 import { cycle, type Colour, type Draft } from "../core/draft.ts";
 import { weave } from "../core/weave.ts";
-import { windowOf, type ViewOptions } from "./view.ts";
+import { clothWindow, windowOf, type ViewOptions } from "./view.ts";
 
 /** Draws the draft with plain characters, laid out like the printed one. */
 export function textDraft(draft: Draft, options: ViewOptions = {}): string {
@@ -34,13 +34,16 @@ export function textDraft(draft: Draft, options: ViewOptions = {}): string {
  * Draws the cloth in colour for a terminal. Each character is a half block, so
  * one line holds two picks and the crossings come out nearly square.
  */
-export function colourCloth(draft: Draft, options: ViewOptions = {}): string {
-  const view = windowOf(draft, options, 32);
+export function colourCloth(draft: Draft, options: ViewOptions & { side?: "face" | "back" } = {}): string {
+  const isBack = options.side === "back";
+  // Turning the cloth over swaps left and right along with what is on top.
+  const firstEnd = (options.firstEnd === "left") === isBack ? "right" : "left";
+  const view = clothWindow(draft, { ...options, firstEnd });
   const grid = weave(draft, view.picks, view.ends);
   const colourAt = (row: number, column: number): Colour => {
     const pick = view.pickAt(row);
     const end = view.endAt(column);
-    return grid.warpUp(pick, end) ? cycle(draft.warp, end) : cycle(draft.weft, pick);
+    return grid.warpUp(pick, end) !== isBack ? cycle(draft.warp, end) : cycle(draft.weft, pick);
   };
   const code = (colour: Colour, kind: 38 | 48): string =>
     `\u001b[${kind};2;${[1, 3, 5].map((at) => parseInt(colour.slice(at, at + 2), 16)).join(";")}m`;

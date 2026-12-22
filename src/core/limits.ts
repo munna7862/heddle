@@ -1,4 +1,4 @@
-import { pickRepeat, type Draft } from "./draft.ts";
+import { cycle, pickRepeat, pieceToCheck, type Draft } from "./draft.ts";
 
 /** The most ends, picks or steps in anything. */
 export const MAX_STEPS = 100_000;
@@ -14,11 +14,18 @@ const MAX_MOVEMENTS = 20_000_000;
 
 /** Says why a draft is too big to weave here, if it is. Every reader has to ask this before `weave`. */
 export function whyTooBig(draft: Draft): { message: string; help?: string } | undefined {
+  for (const [count, what] of [[draft.shafts, "shafts"], [draft.treadles, "treadles"]] as const) {
+    if (count > MAX_NUMBER) return { message: `that needs ${format(count)} ${what}, and the most is ${format(MAX_NUMBER)}` };
+  }
   // An end on several shafts takes as long to work out as several ends.
-  const crossings = draft.threading.reduce((sum, shafts) => sum + Math.max(1, shafts.length), 0) * pickRepeat(draft);
+  const piece = pieceToCheck(draft);
+  const ends = Math.max(piece.ends, draft.threading.length);
+  const picks = Math.max(piece.picks, pickRepeat(draft));
+  let crossings = 0;
+  for (let e = 0; e < ends; e++) crossings += Math.max(1, cycle(draft.threading, e).length) * picks;
   if (crossings > MAX_CROSSINGS) {
     return {
-      message: `one repeat has ${format(crossings)} crossings, and the most is ${format(MAX_CROSSINGS)}`,
+      message: `one repeat has ${format(crossings)} crossings to look at, and the most is ${format(MAX_CROSSINGS)}`,
       help: "write one repeat, and set the size of the cloth with `ends` and `picks`",
     };
   }

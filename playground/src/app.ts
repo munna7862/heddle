@@ -1,15 +1,19 @@
 import {
   check,
   clothSize,
+  clothWindow,
   compile,
   describeFloat,
+  describeTabby,
   draftFromGrid,
   drawCloth,
   drawDraft,
   liftPlan,
   positionAt,
   readWif,
+  Grid,
   reduceTreadles,
+  repeats,
   toSource,
   weave,
   WifError,
@@ -21,7 +25,6 @@ import {
 } from "../../src/index.ts";
 import { cycle } from "../../src/core/draft.ts";
 import { smallestRepeat } from "../../src/core/structure.ts";
-import { windowOf, type Window } from "../../src/io/view.ts";
 import { colourText } from "../../src/lang/emit.ts";
 import { highlight } from "./highlight.ts";
 import { renderMarkdown } from "./markdown.ts";
@@ -39,7 +42,7 @@ const verdict = element("verdict", HTMLParagraphElement);
 const messages = element("messages", HTMLUListElement);
 const facts = element("facts", HTMLDListElement);
 const picture = element("picture", HTMLDivElement);
-const readout = element("readout", HTMLSpanElement);
+const readout = element("readout", HTMLParagraphElement);
 const extent = element("extent", HTMLSelectElement);
 const steps = element("steps", HTMLElement);
 const canvas = element("canvas", HTMLDivElement);
@@ -58,11 +61,15 @@ const PANELS: Record<Tab, string> = {
 const LARGEST_PICTURE = 300;
 
 const state = {
-  /** The last source that compiled, which the pictures show even while there is a mistake. */
+  /** The last draft that worked, which the pictures show even while there is a mistake. */
   draft: undefined as Draft | undefined,
+  /** Whether what is written now is that draft. */
+  isCurrent: false,
   tab: "cloth" as Tab,
   pick: 0,
   painting: Painting.blank(8, 8),
+  /** Earlier paintings, for undoing. */
+  painted: [] as Painting[],
   cursor: { pick: 0, end: 0 },
 };
 
@@ -88,23 +95,26 @@ const memory = {
 
 // Compiling
 
+/** The timer that waits for a pause in the typing. */
+let waiting = 0;
+
 function update(): void {
+  clearTimeout(waiting);
   const text = source.value;
   const { draft, diagnostics } = compile(text);
   highlighted.innerHTML = highlight(text, diagnostics);
   matchScroll();
-  memory.write("source", text);
 
   const report = draft && check(draft);
   showVerdict(diagnostics, report);
   showMessages(diagnostics, report);
   facts.replaceChildren(...(draft && report ? describe(draft, report) : []));
+  state.isCurrent = Boolean(draft);
   if (draft) {
     state.draft = draft;
     drawSelvedge(draft);
   }
-  element("stale", HTMLDivElement).hidden = Boolean(draft) || !state.draft || state.tab === "paint";
-  if (draft) showTab();
+  showTab();
 }
 
 function showVerdict(diagnostics: readonly Diagnostic[], report: Report | undefined): void {
@@ -147,11 +157,11 @@ function showMessages(diagnostics: readonly Diagnostic[], report: Report | undef
 function describe(draft: Draft, report: Report): HTMLElement[] {
   const list: [string, string][] = [["Loom", draft.lift.kind === "plan" ? `${draft.shafts} shafts, lift plan` : `${draft.shafts} shafts, ${draft.treadles} treadles`]];
   if (report.structure) list.push(["Structure", report.structure]);
-  list.push(["Repeat", `${report.repeat.ends} ends by ${report.repeat.picks} picks`]);
+  for (const [name, { ends, picks }] of repeats(report)) list.push([name, `${ends} ends by ${picks} picks`]);
   const longest = Object.values(report.longest).sort((a, b) => b.length - a.length)[0];
   if (longest) list.push(["Longest float", describeFloat(longest)]);
   list.push(["Face", `${Math.round(report.warpShare * 100)}% warp, ${100 - Math.round(report.warpShare * 100)}% weft`]);
-  list.push(["Plain weave", report.tabby ? `shafts ${report.tabby[0].join("+")} against ${report.tabby[1].join("+")}` : "not on this threading"]);
+  list.push(["Plain weave", describeTabby(report.tabby)]);
   return list.flatMap(([name, value]) => [make("dt", "", name), make("dd", "", value)]);
 }
 
@@ -174,17 +184,17 @@ function showTab(): void {
     button.tabIndex = isChosen ? 0 : -1;
   }
   for (const id of new Set(Object.values(PANELS))) element(id, HTMLDivElement).hidden = id !== PANELS[tab];
+  element("stale", HTMLDivElement).hidden = state.isCurrent || !draft || tab === "paint";
+  if (tab === "paint") return showPainting();
   if (!draft) return;
-  if (tab === "steps") steps.innerHTML = renderMarkdown(writeSteps(draft));
+  if (tab === "steps") showSteps(draft);
   else if (tab === "loom") showPick(draft);
-  else if (tab === "paint") showPainting();
   else showPicture(draft, tab);
 }
 
 function chooseTab(tab: Tab): void {
   state.tab = tab;
   memory.write("tab", tab);
-  if (tab === "paint") element("stale", HTMLDivElement).hidden = true;
   showTab();
 }
 
@@ -192,13 +202,31 @@ function showPicture(draft: Draft, view: "cloth" | "back" | "draft"): void {
   const options = extentOptions(draft);
   picture.className = view === "draft" ? "is-draft" : "";
   picture.innerHTML = view === "draft" ? drawDraft(draft, options) : drawCloth(draft, { ...options, side: view === "back" ? "back" : "face" });
-  readout.textContent = view === "cloth" ? "Point at the cloth to see which threads cross there." : view === "back" ? "The cloth turned over, so end 1 is on the left." : "End 1 is on the right, and pick 1 is at the top.";
+  readout.textContent = {
+    cloth: "Pick 1 is at the bottom, as on the loom. Point at the cloth to see which threads cross.",
+    back: "The cloth turned over, so end 1 is on the left.",
+    draft: "Read from the top right. The cloth itself grows upwards, so it is the mirror image of this.",
+  }[view];
+  const { part } = clothWindow(draft, options);
+  if (part) readout.textContent += ` This shows ${part}.`;
 }
 
+/** How much to show. A size that the weaver chose is never gone over. */
 function extentOptions(draft: Draft): { ends: number; picks: number } {
-  if (extent.value !== "whole") return { ends: Number(extent.value), picks: Number(extent.value) };
-  const { ends, picks } = clothSize(draft);
-  return { ends: Math.min(ends, LARGEST_PICTURE), picks: Math.min(picks, LARGEST_PICTURE) };
+  const cloth = clothSize(draft);
+  const asked = extent.value === "whole" ? undefined : Number(extent.value);
+  return {
+    ends: Math.min(LARGEST_PICTURE, asked ?? cloth.ends, draft.ends ?? Infinity),
+    picks: Math.min(LARGEST_PICTURE, asked ?? cloth.picks, draft.picks ?? Infinity),
+  };
+}
+
+function showSteps(draft: Draft): void {
+  const text = writeSteps(draft);
+  const MOST = 400_000;
+  const end = text.length > MOST ? text.lastIndexOf("\n", MOST) : text.length;
+  steps.innerHTML = renderMarkdown(text.slice(0, end));
+  if (end < text.length) steps.append(make("p", "", "The rest is too long to show here. Save the instructions to read them all."));
 }
 
 /** Names the threads under the pointer. */
@@ -207,7 +235,7 @@ function readCrossing(event: PointerEvent): void {
   const svg = picture.querySelector("svg");
   if (!draft || !svg || state.tab !== "cloth") return;
   const box = svg.getBoundingClientRect();
-  const view: Window = windowOf(draft, extentOptions(draft));
+  const view = clothWindow(draft, extentOptions(draft));
   // The picture keeps its shape inside its box, so there can be room at the sides.
   const scale = Math.min(box.width / view.ends, box.height / view.picks);
   const column = Math.floor((event.clientX - box.left - (box.width - view.ends * scale) / 2) / scale);
@@ -224,8 +252,8 @@ function readCrossing(event: PointerEvent): void {
 
 function showPick(draft: Draft): void {
   const { ends, picks } = clothSize(draft);
-  state.pick = Math.min(state.pick, picks - 1);
-  const { pick } = state;
+  // The place is kept even if the cloth is too short for it just now, since its size may be half typed.
+  const pick = Math.min(state.pick, picks - 1);
   const colour = cycle(draft.weft, pick);
   const shafts = cycle(liftPlan(draft), pick);
   element("pick-count", HTMLParagraphElement).textContent = `Pick ${pick + 1} of ${picks}`;
@@ -246,17 +274,21 @@ function showPick(draft: Draft): void {
   const shown = Math.min(pick + 1, 16);
   const recent = { ...draft, weft: rotated(draft.weft, pick + 1 - shown), lift: { kind: "plan", plan: rotated(liftPlan(draft), pick + 1 - shown) } } as const;
   element("pick-picture", HTMLDivElement).innerHTML = drawCloth(recent, { ends: Math.min(ends, 48), picks: shown, firstPick: "bottom" });
-  memory.write("pick", String(pick));
 }
 
 function rotated<T>(items: readonly T[], by: number): T[] {
   return items.map((_, i) => cycle(items, i + by));
 }
 
+function goToPick(pick: number): void {
+  state.pick = pick;
+  memory.write("pick", String(pick));
+}
+
 function movePick(by: number): void {
   if (!state.draft) return;
   const { picks } = clothSize(state.draft);
-  state.pick = Math.min(picks - 1, Math.max(0, state.pick + by));
+  goToPick(Math.min(picks - 1, Math.max(0, Math.min(state.pick, picks - 1) + by)));
   showPick(state.draft);
 }
 
@@ -269,6 +301,8 @@ function showPainting(isMoving = false): void {
   element("paint-ends", HTMLInputElement).value = String(grid.ends);
   element("paint-picks", HTMLInputElement).value = String(grid.picks);
   if (isMoving) return;
+  element("paint-undo", HTMLButtonElement).disabled = state.painted.length === 0;
+  memory.write("painting", grid.toString());
 
   const draft = paintedDraft();
   element("paint-preview", HTMLDivElement).innerHTML = drawCloth(draft, { ends: 40, picks: 24 });
@@ -285,10 +319,23 @@ function paintedDraft(): Draft {
   return { ...draft, title: "Painted", warp: state.draft?.warp ?? draft.warp, weft: state.draft?.weft ?? draft.weft };
 }
 
-function paint(change: Painting): void {
+/** Puts a new painting in place of the old one, which can be brought back. */
+function paint(change: Painting, canUndo = true): void {
+  if (canUndo) remember();
   state.painting = change;
   state.cursor = { pick: Math.min(state.cursor.pick, change.grid.picks - 1), end: Math.min(state.cursor.end, change.grid.ends - 1) };
   showPainting();
+}
+
+function remember(): void {
+  const MOST = 200;
+  state.painted.push(state.painting);
+  if (state.painted.length > MOST) state.painted.shift();
+}
+
+function undoPainting(): void {
+  const before = state.painted.pop();
+  if (before) paint(before, false);
 }
 
 /** The square under the pointer. */
@@ -302,28 +349,47 @@ function squareAt(event: PointerEvent): { pick: number; end: number } | undefine
 }
 
 function setUpPainting(): void {
-  /** What the drag in progress is doing to the squares it crosses. */
-  let filling: boolean | undefined;
+  /** What the drag in progress is doing to the squares it crosses, and the last one it reached. */
+  let drag: { fill: boolean; last?: { pick: number; end: number } | undefined } | undefined;
   const stroke = (event: PointerEvent): void => {
     const square = squareAt(event);
-    if (!square || filling === undefined || state.painting.grid.warpUp(square.pick, square.end) === filling) return;
+    if (!drag) return;
+    // A stroke that leaves the squares starts afresh where it comes back.
+    if (!square) return void (drag.last = undefined);
+    const from = drag.last ?? square;
+    // A fast pointer skips squares, so fill everything on the straight line from the last one.
+    const [picks, ends] = [square.pick - from.pick, square.end - from.end];
+    const count = Math.max(Math.abs(picks), Math.abs(ends), 1);
+    let { painting } = state;
+    for (let i = 0; i <= count; i++) {
+      const [pick, end] = [from.pick + Math.round((picks * i) / count), from.end + Math.round((ends * i) / count)];
+      if (painting.grid.warpUp(pick, end) !== drag.fill) painting = painting.with(pick, end, drag.fill);
+    }
+    drag.last = square;
     state.cursor = square;
-    state.painting = state.painting.with(square.pick, square.end, filling);
+    if (painting === state.painting) return;
+    state.painting = painting;
     showPainting();
   };
   canvas.addEventListener("pointerdown", (event) => {
     const square = squareAt(event);
     if (!square || event.button !== 0) return;
     canvas.setPointerCapture(event.pointerId);
-    filling = !state.painting.grid.warpUp(square.pick, square.end);
+    remember();
+    drag = { fill: !state.painting.grid.warpUp(square.pick, square.end) };
     stroke(event);
   });
   canvas.addEventListener("pointermove", stroke);
-  for (const type of ["pointerup", "pointercancel"] as const) canvas.addEventListener(type, () => (filling = undefined));
+  for (const type of ["pointerup", "pointercancel"] as const) canvas.addEventListener(type, () => (drag = undefined));
   for (const type of ["focus", "blur"] as const) canvas.addEventListener(type, () => showPainting(true));
 
   const MOVES: Record<string, [number, number]> = { ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, 1], ArrowRight: [0, -1] };
   canvas.addEventListener("keydown", (event) => {
+    if ((event.ctrlKey || event.metaKey) && event.key === "z") {
+      event.preventDefault();
+      return undoPainting();
+    }
+    if (hasModifier(event)) return;
     const { grid } = state.painting;
     const { pick, end } = state.cursor;
     const move = MOVES[event.key];
@@ -331,21 +397,25 @@ function setUpPainting(): void {
       state.cursor = { pick: (pick + move[0] + grid.picks) % grid.picks, end: (end + move[1] + grid.ends) % grid.ends };
       showPainting(true);
     } else if (event.key === " " || event.key === "Enter") {
-      state.painting = state.painting.with(pick, end, !grid.warpUp(pick, end));
-      showPainting();
+      paint(state.painting.with(pick, end, !grid.warpUp(pick, end)));
     } else return;
     event.preventDefault();
     const now = state.cursor;
     canvas.setAttribute("aria-label", `End ${now.end + 1}, pick ${now.pick + 1}: ${state.painting.grid.warpUp(now.pick, now.end) ? "warp on top" : "weft on top"}`);
   });
 
-  const size = (id: string): number => {
-    const typed = Math.round(Number(element(id, HTMLInputElement).value)) || SMALLEST;
-    return Math.min(LARGEST, Math.max(SMALLEST, typed));
-  };
-  for (const id of ["paint-ends", "paint-picks"]) {
-    element(id, HTMLInputElement).addEventListener("change", () => paint(state.painting.resized(size("paint-picks"), size("paint-ends"))));
+  for (const id of ["paint-ends", "paint-picks"] as const) {
+    const box = element(id, HTMLInputElement);
+    box.addEventListener("change", () => {
+      const { ends, picks } = state.painting.grid;
+      const typed = Math.round(Number(box.value));
+      // An empty box or a wild number changes nothing, and goes back to what it was.
+      if (box.value.trim() === "" || !(typed >= 1)) return showPainting(true);
+      const size = Math.min(LARGEST, Math.max(SMALLEST, typed));
+      paint(id === "paint-ends" ? state.painting.resized(picks, size) : state.painting.resized(size, ends));
+    });
   }
+  onClick("paint-undo", undoPainting);
   onClick("paint-invert", () => paint(state.painting.inverted()));
   onClick("paint-clear", () => paint(Painting.blank(state.painting.grid.picks, state.painting.grid.ends)));
   onClick("paint-copy", () => state.draft && paint(fromCloth(state.draft)));
@@ -365,13 +435,18 @@ function fromCloth(draft: Draft): Painting {
 
 // Opening and saving
 
+/** Opens something else in the editor. Undo brings back what was there. */
 function replaceSource(text: string): void {
+  const focused = document.activeElement;
+  goToPick(0);
   source.focus();
   source.select();
   // This old command is the only way to change the text and leave undo working.
   if (!document.execCommand("insertText", false, text)) source.value = text;
   source.setSelectionRange(0, 0);
   source.scrollTop = 0;
+  if (focused instanceof HTMLSelectElement) focused.focus();
+  memory.write("source", source.value);
   update();
 }
 
@@ -390,13 +465,19 @@ async function openFile(file: File): Promise<void> {
   }
 }
 
+/** Opens a file, and says so if even that fails, such as for a folder. */
+function open(file: File): void {
+  openFile(file).catch(() => explain(`${file.name} cannot be opened.`));
+}
+
 function explain(message: string): void {
   messages.prepend(make("li", "problem", message));
 }
 
 function save(kind: string): void {
   const { draft } = state;
-  if (kind !== "heddle" && !draft) return;
+  if (kind !== "heddle" && !draft) return explain("There is no working draft to save yet.");
+  if (kind !== "heddle" && !state.isCurrent) explain("What is written now has a mistake in it, so this saves the last version that worked.");
   const name = (draft?.title || "draft").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-+|-+$/g, "") || "draft";
   const kinds: Record<string, () => [string, string, string]> = {
     heddle: () => [`${name}.heddle`, "text/plain", source.value],
@@ -429,6 +510,11 @@ function sentence(text: string): string {
   return plain[0]!.toUpperCase() + plain.slice(1);
 }
 
+/** Whether a key press is meant for the browser rather than the page. */
+function hasModifier(event: KeyboardEvent): boolean {
+  return event.ctrlKey || event.altKey || event.metaKey;
+}
+
 function onClick(id: string, run: () => void): void {
   element(id, HTMLButtonElement).addEventListener("click", run);
 }
@@ -440,8 +526,10 @@ function matchScroll(): void {
 // Setting up
 
 function setUp(): void {
-  let waiting = 0;
+  const examples = element("examples", HTMLSelectElement);
   source.addEventListener("input", () => {
+    memory.write("source", source.value);
+    examples.value = "";
     // Keep the colours in step with the typing, and leave the rest until there is a pause.
     highlighted.innerHTML = highlight(source.value, []);
     matchScroll();
@@ -450,27 +538,26 @@ function setUp(): void {
   });
   source.addEventListener("scroll", matchScroll);
 
-  const examples = element("examples", HTMLSelectElement);
   examples.append(new Option("Choose…", ""), ...GALLERY.map(({ title, name }) => new Option(title, name)));
   examples.addEventListener("change", () => {
     const example = GALLERY.find(({ name }) => name === examples.value);
-    if (example) replaceSource(example.source);
-    state.pick = 0;
-    examples.value = "";
+    if (!example) return;
+    replaceSource(example.source);
+    // The list stays on the example, so that the arrow keys can go from one to the next.
+    examples.value = example.name;
   });
 
   const file = element("file", HTMLInputElement);
   onClick("open", () => file.click());
   file.addEventListener("change", () => {
-    if (file.files?.[0]) void openFile(file.files[0]);
+    if (file.files?.[0]) open(file.files[0]);
     file.value = "";
   });
-  const saveAs = element("save", HTMLSelectElement);
-  saveAs.addEventListener("change", () => {
-    save(saveAs.value);
-    saveAs.value = "";
-  });
+  onClick("save", () => save(element("save-as", HTMLSelectElement).value));
+  // Text can be dragged about inside the editor too, and that is none of our business.
+  const hasFile = (event: DragEvent): boolean => event.dataTransfer?.types.includes("Files") ?? false;
   document.addEventListener("dragover", (event) => {
+    if (!hasFile(event)) return;
     event.preventDefault();
     document.body.classList.add("dropping");
   });
@@ -478,10 +565,11 @@ function setUp(): void {
     if (!event.relatedTarget) document.body.classList.remove("dropping");
   });
   document.addEventListener("drop", (event) => {
+    if (!hasFile(event)) return;
     event.preventDefault();
     document.body.classList.remove("dropping");
     const dropped = event.dataTransfer?.files[0];
-    if (dropped) void openFile(dropped);
+    if (dropped) open(dropped);
   });
 
   const tabs = [...document.querySelectorAll<HTMLButtonElement>("[role=tab]")];
@@ -506,7 +594,7 @@ function setUp(): void {
   document.addEventListener("keydown", (event) => {
     const isTyping = event.target instanceof HTMLElement && event.target.closest("textarea, input, select, [role=tab]");
     const by = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1 }[event.key];
-    if (state.tab !== "loom" || isTyping || by === undefined) return;
+    if (state.tab !== "loom" || isTyping || by === undefined || hasModifier(event)) return;
     event.preventDefault();
     movePick(by);
   });
@@ -516,10 +604,17 @@ function setUp(): void {
   const tab = memory.read("tab");
   if (tab && Object.hasOwn(PANELS, tab)) state.tab = tab as Tab;
   source.value = memory.read("source") ?? GALLERY.find(({ name }) => name === "rosepath")!.source;
+  state.painting = rememberedPainting() ?? state.painting;
   update();
-  if (state.draft) state.painting = fromCloth(state.draft);
-  // If what was remembered has a mistake in it, there is no draft yet to show, but the tabs still need drawing.
-  showTab();
+}
+
+function rememberedPainting(): Painting | undefined {
+  try {
+    const grid = Grid.parse(memory.read("painting") ?? "");
+    return new Painting(grid).resized(Math.min(LARGEST, grid.picks), Math.min(LARGEST, grid.ends));
+  } catch {
+    return undefined;
+  }
 }
 
 setUp();

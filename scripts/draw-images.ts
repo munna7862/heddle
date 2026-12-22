@@ -18,14 +18,14 @@ function put(path: string, text: string): void {
   stale++;
 }
 
-const page = ["# Gallery", "", "Traditional structures, each a few lines of Heddle. Click a name for its source.", ""];
+const page = ["# Gallery", "", "Most of these are traditional structures, and each is a few lines of Heddle. Click a name for its source. The pictures show the cloth as it lies on the loom, with the first pick at the bottom.", ""];
 for (const file of readdirSync(new URL("gallery/", root)).filter((name) => name.endsWith(".heddle")).sort()) {
   const { draft } = compile(readFileSync(new URL(`gallery/${file}`, root), "utf8"));
   if (!draft) throw new Error(`gallery/${file} does not compile`);
   const name = file.replace(".heddle", "");
   put(`docs/images/${name}.svg`, drawCloth(draft, { ...sizeFor(draft), cell: 6 }));
-  const { structure, repeat, problems } = check(draft);
-  const about = [`${draft.shafts} shafts`, structure, `repeat of ${repeat.ends} by ${repeat.picks}`].filter(Boolean).join(", ");
+  const { structure, patternRepeat, problems } = check(draft);
+  const about = [`${draft.shafts} shafts`, structure, `repeat of ${patternRepeat.ends} by ${patternRepeat.picks}`].filter(Boolean).join(", ");
   page.push(`## [${draft.title}](../gallery/${file})`, "", `![${draft.title}](images/${name}.svg)`, "", ...draft.notes, "", `*${about}*`, "");
   if (problems.length > 0) page.push(`> ${problems.map((problem) => problem.message).join(". ")}.`, "");
   if (name === "rosepath") put("docs/images/rosepath-draft.svg", drawDraft(draft, { ends: 24, picks: 24 }));

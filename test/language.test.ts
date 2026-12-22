@@ -106,6 +106,10 @@ describe("names", () => {
     assert.equal(expand("A (3 4)", "let A = 1 2"), "1 2 3 4");
   });
 
+  test("an accented letter is the same however it was typed", () => {
+    assert.equal(expand("gr\u00f6\u00dfe", "let gro\u0308\u00dfe = 1 2"), "1 2");
+  });
+
   test("names can use any alphabet", () => {
     assert.equal(expand("కొలను größe my-block_2", "let కొలను = 1 let größe = 2 let my-block_2 = 3"), "1 2 3");
   });
@@ -209,9 +213,14 @@ describe("mistakes", () => {
     ["a yarn given a second meaning", "threading: 1 2 warp: rose\ncolour rose = #123456" + REST, ["2:8 `rose` has already been used as a yarn colour"]],
     ["a built-in where a function is wanted", "threading: each(point, 1..4)" + REST, ["1:17 `each` needs a function made with `let`"]],
     ["the second of two numbers together", "shafts 4\nthreading: 1+15 2" + REST, ["2:12 there is no shaft 15: this loom has 4"]],
-    ["a mistake in every use of a function", "shafts 4\nlet f(k) = 1+k\nthreading: f(9) f(10)" + REST, ["2:12 there is no shaft 9: this loom has 4", "2:12 there is no shaft 10: this loom has 4"]],
+    ["a mistake in every use of a function", "shafts 4\nlet f(k) = 1+k\nthreading: f(9) f(10)" + REST, ["2:12 there are no shafts 9 to 10: this loom has 4"]],
     ["a satin move that is too big", "threading: satin(5, 7)" + REST, ["1:21 the move has to be less than the number of shafts, 5"]],
     ["treadles with a lift plan", "threading: 1 2 treadles 4" + REST, ["1:25 `treadles` does nothing in a draft with a lift plan"]],
+    ["one slip of the finger", "shafts 4\nthreading: 1..44" + REST, ["2:12 there are no shafts 5 to 44: this loom has 4"]],
+    ["a twill over nothing", "threading: twill(2/0)" + REST, ["1:18 a twill cannot go over or under 0 threads"]],
+    ["mixed kinds taken in turn", "threading: interleave(1 2, indigo)" + REST, ["1:28 this is made of colours, but the steps before it are numbers"]],
+    ["uneven sides, the longer first", "threading: (1 2 3) + 1 + (1 2)" + REST, ["1:12 `+` joins 3 steps to 2 steps"]],
+    ["a yarn a function uses, defined later", "let f(k) = k rose\ncolour rose = #123456\nthreading: 1 2" + REST, ["2:8 `rose` has already been used as a yarn colour"]],
     ["a lone ratio", "threading: 2/2" + REST, ["1:13 `/` is only used for a twill's ratio"]],
     ["a ratio elsewhere", "threading: point(2/2)" + REST, ["1:18 a ratio only makes sense in a twill"]],
     ["a twill without one", "threading: twill(4)" + REST, ["1:18 `twill` needs a ratio"]],
@@ -258,6 +267,12 @@ warp: 3
     assert.equal(helpFor("threading: 1 2 warp: indgo"), "did you mean `indigo`?");
     assert.equal(helpFor("threading: pont(1..4)"), "did you mean `point`?");
     assert.equal(helpFor("threading: 1 2\nshaft 8"), "did you mean `shafts`?");
+    assert.equal(helpFor("threading: 1 2\nharnesses 4"), "the word for that here is `shafts`");
+    assert.equal(helpFor("let frame = 1 2\nthreading: frames"), "did you mean `frame`?");
+    assert.equal(helpFor("threading: harness"), "the word for that here is `shafts`");
+    assert.equal(helpFor("tie-up: 1 2"), "did you mean `tieup`?");
+    assert.match(helpFor("warp: 4 indigo 2 cream")!, /write it as in indigo \* 4/);
+    assert.match(helpFor("warp: 4 * indigo")!, /put it first, as in indigo \* 4/);
     assert.equal(helpFor("threading: 1 2 x3"), "write a repeat with *, as in (1 2) * 3");
     assert.equal(helpFor("threading: satin(8, 2)"), "moves that work on 8 shafts: 3, 5");
   });
@@ -274,6 +289,18 @@ warp: 3
         "  | \t               ^^",
       ].join("\n"),
     );
+  });
+
+  test("a very long line is shown only around the mistake, and the marker stays on it", () => {
+    const source = `threading: ${"1 ".repeat(500)}oops ${"1 ".repeat(500)}\nliftplan: 1`;
+    const lines = formatDiagnostic(compile(source).diagnostics[0]!, source, "x").split("\n");
+    assert.ok(lines.every((line) => line.length < 200));
+    const at = lines[4]!.indexOf("^");
+    assert.equal(lines[3]!.slice(at, at + 4), "oops");
+    assert.equal(lines[4]!.trimEnd().length, at + 4);
+    // A mistake that runs over the end of its line is marked only as far as the line goes.
+    const open = formatDiagnostic({ severity: "error", message: "m", span: { start: 2, end: 9 } }, "abcd\nefghij", "x");
+    assert.ok(open.endsWith("|   ^^"));
   });
 
   test("a mistake inside a function points at the digit, not the call", () => {
@@ -314,6 +341,10 @@ describe("limits", () => {
     const each = Array.from({ length: 3000 }, (_, i) => `let f${i}(k) = ${i === 0 ? "k" : `each(f${i - 1}, k)`}`);
     assert.match(complaints(`${each.join("\n")}\nthreading: f2999(1)\nliftplan: 1`)[0]!, /too many levels deep/);
     assert.match(complaints(`threading: 1${" * 1".repeat(50000)}\nliftplan: 1`)[0]!, /too many repeats of repeats/);
+    // Brackets and repeats together go deeper than either alone.
+    let tower = "k";
+    for (let i = 0; i < 99; i++) tower = `(${tower}${"*1".repeat(100)})`;
+    assert.match(complaints(`let f(k) = ${tower}\nthreading: f(1) 2\nliftplan: 1 2`)[0]!, /too many levels deep/);
     const plain = Array.from({ length: 3000 }, (_, i) => `let a${i} = ${i === 0 ? "1" : `a${i - 1}`}`);
     assert.equal(draftOf(`${plain.join("\n")}\nthreading: a2999\nliftplan: 1`).threading.length, 1);
   });
@@ -327,6 +358,9 @@ describe("limits", () => {
     ["long sequences read and thrown away", "let a = 1 * 100000 let f(k) = take(point(a), 1) threading: each(f, a) liftplan: 1"],
     ["wide picks", "threading: 1 2 tieup: satin(1024, 3) treadling: take(satin(1024, 3), 1) * 100000"],
     ["different wide picks", "threading: 1 2 tieup: satin(1024, 3) treadling: satin(1024, 3)"],
+    ["one sequence of many long ones", `threading: ${"1..100000 ".repeat(200)} liftplan: 1`],
+    ["a cloth just short of two big repeats", "threading: 1..1000 * 2 liftplan: 1..1000 * 2 ends 3999 picks 3999"],
+    ["a small piece of a big repeat", "threading: 1 2 * 50000 liftplan: 1 2 * 50000 ends 10 picks 10"],
     ["a wide lift plan", "threading: 1 2 liftplan: take(satin(1024, 3), 1) * 100000"],
   ];
   for (const [name, source] of hostile) {
@@ -338,12 +372,31 @@ describe("limits", () => {
     });
   }
 
+  test("long sequences read many times are counted as work", () => {
+    const source = "let a = 1 * 100000 let f(k) = take(a, 1) threading: each(f, 1 * 60) liftplan: 1";
+    assert.match(complaints(source)[0]!, /too much work/);
+    assert.match(complaints(`let f(k) = take(1..100000, 1) threading: each(f, 1 * 60) liftplan: 1`)[0]!, /too much work/);
+  });
+
+  test("a wide step is no more work than its numbers", () => {
+    const wide = Array.from({ length: 1000 }, (_, i) => i + 1).join("+");
+    assert.equal(draftOf(`threading: 1..1000 liftplan: ${wide} ${`${wide} `.repeat(200)}`).shafts, 1000);
+  });
+
+  test("the limits are what the reference says", () => {
+    assert.ok(compile("threading: 1..1000 * 2 liftplan: 1..1000 * 2").draft);
+    assert.ok(!compile("threading: 1..1000 * 2 1 liftplan: 1..1000 * 2").draft);
+    assert.ok(compile("threading: 1024 liftplan: 1024").draft);
+    assert.ok(compile("threading: 1 * 100000 liftplan: 1").draft);
+    assert.ok(!compile("threading: 1 * 100000 1 liftplan: 1").draft);
+  });
+
   test("a count can come through a blank", () => {
     assert.equal(draftOf("let f(n) = 1 * n threading: f(2000) liftplan: 1").threading.length, 2000);
   });
 
   test("a repeat too big to check is refused", () => {
-    assert.match(complaints("threading: (1 2) * 3000 liftplan: (1 2) * 3000")[0]!, /36,000,000 crossings/);
+    assert.match(complaints("threading: (1 2) * 3000 liftplan: (1 2) * 3000")[0]!, /36,000,000 crossings to look at/);
   });
 
   test("colours that never line up ask for a size", () => {
@@ -398,7 +451,8 @@ describe("weaving facts", () => {
   test("the number of satins on each number of shafts", () => {
     const table: Record<number, number[]> = {
       2: [], 3: [], 4: [], 5: [2], 6: [], 7: [2, 3], 8: [3], 9: [2, 4], 10: [3], 11: [2, 3, 4, 5], 12: [5],
-      13: [2, 3, 4, 5, 6], 14: [3, 5], 15: [2, 4, 7], 16: [3, 5, 7], 18: [5, 7], 20: [3, 7, 9], 24: [5, 7, 11],
+      13: [2, 3, 4, 5, 6], 14: [3, 5], 15: [2, 4, 7], 16: [3, 5, 7], 17: [2, 3, 4, 5, 6, 7, 8], 18: [5, 7], 19: [2, 3, 4, 5, 6, 7, 8, 9], 20: [3, 7, 9],
+      21: [2, 4, 5, 8, 10], 22: [3, 5, 7, 9], 23: [2, 3, 4, 5, 6, 7, 8, 9, 10, 11], 24: [5, 7, 11],
     };
     for (const [shafts, moves] of Object.entries(table)) {
       const smaller = satinMoves(Number(shafts)).filter((move) => move <= Number(shafts) / 2);

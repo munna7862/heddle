@@ -1,6 +1,6 @@
 import { SourceError, type Diagnostic, type Span } from "./diagnostics.ts";
 import { STATEMENT_WORDS, tokenize, type Mark, type StatementWord, type Token } from "./lexer.ts";
-import { closest } from "./suggest.ts";
+import { closest, OTHER_WORDS } from "./suggest.ts";
 import type { Argument, Expression, Parameter, Statement } from "./syntax.ts";
 
 /** Brackets inside brackets, or repeats of repeats, beyond this would overflow the call stack. */
@@ -143,7 +143,7 @@ class Parser {
 
   #notAStatement(token: Token): SourceError {
     if (token.kind === "name") {
-      const guess = closest(token.name, STATEMENT_WORDS);
+      const guess = OTHER_WORDS.get(token.name.toLowerCase()) ?? closest(token.name, STATEMENT_WORDS);
       if (this.#isSymbol("=")) {
         return new SourceError(
           `\`${token.name}\` is not a statement`,

@@ -348,12 +348,18 @@ main {
   display: block;
   width: 100%;
   height: auto;
-  max-height: 78vh;
+  /* All of it fits in the window, since pick 1 is at the bottom. */
+  max-height: max(280px, 100vh - 330px);
 }
 #picture.is-draft {
   padding: 8px;
   background: #ffffff;
   border: 1px solid var(--line);
+}
+
+/* Under the picture, so that a longer or shorter text never moves the picture. */
+#readout {
+  margin: 10px 0 0;
 }
 
 #steps {

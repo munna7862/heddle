@@ -6,7 +6,7 @@ import { YARN_COLOURS } from "./colours.ts";
 import { SourceError, type Diagnostic, type Span } from "./diagnostics.ts";
 import { STATEMENT_WORDS } from "./lexer.ts";
 import { parse } from "./parser.ts";
-import { closest } from "./suggest.ts";
+import { closest, OTHER_WORDS } from "./suggest.ts";
 import type { Argument, Expression, NumberWord, Parameter, SequenceWord, Statement } from "./syntax.ts";
 import {
   describeSteps,
@@ -21,6 +21,9 @@ import {
 
 /** Expressions inside expressions, calls included, beyond this would overflow the call stack. */
 const MAX_DEPTH = 400;
+
+/** How many unknown names get a guess at what was meant. */
+const MAX_GUESSES = 50;
 
 export interface Compilation {
   /** The draft, if there were no errors. */
@@ -76,6 +79,7 @@ class Compiler {
   #shed: Draft["shed"] = "rising";
   #work = 0;
   #depth = 0;
+  #guesses = 0;
 
   add(statement: Statement): void {
     this.#attempt(() => this.#statement(statement));
@@ -207,7 +211,13 @@ class Compiler {
       else if (YARN_COLOURS.has(name)) this.#usedYarns.add(name);
       else throw this.#unknown(name, span, blanks);
     };
+    let depth = 0;
     const visit = (part: Argument): void => {
+      if (++depth > MAX_DEPTH) throw new SourceError("this goes too many levels deep", part.span);
+      visitParts(part);
+      depth--;
+    };
+    const visitParts = (part: Argument): void => {
       switch (part.kind) {
         case "number":
         case "colour":
@@ -264,9 +274,7 @@ class Compiler {
         return { kind: "numbers", steps: Array.from({ length }, (_, i) => ({ value: [from + i * step], span })) };
       }
       case "together":
-        return expression.parts
-          .map((part) => this.#numbersFrom(part, blanks))
-          .reduce((a, b) => this.#merge(a, b, expression.span));
+        return this.#merge(expression.parts.map((part) => this.#numbersFrom(part, blanks)), expression.span);
       case "repeat": {
         const times = this.#oneNumber(expression.times, blanks);
         const body = this.#evaluate(expression.body, blanks);
@@ -274,8 +282,14 @@ class Compiler {
         return withSteps(body, Array.from({ length: times }, () => body.steps as readonly Step<never>[]).flat());
       }
       case "sequence": {
-        const parts = expression.parts.map((part) => this.#evaluate(part, blanks));
-        this.#reserve(parts.reduce((sum, part) => sum + part.steps.length, 0), expression.span);
+        let total = 0;
+        const parts = expression.parts.map((part) => {
+          const value = this.#evaluate(part, blanks);
+          total += value.steps.length;
+          this.#checkLength(total, expression.span);
+          return value;
+        });
+        this.#spend(total, expression.span);
         return join(parts, expression.parts.map((part) => part.span));
       }
       case "call":
@@ -313,8 +327,12 @@ class Compiler {
     if (/^x\d*$/i.test(name)) {
       return new SourceError(`\`${name}\` is not defined`, span, "write a repeat with *, as in (1 2) * 3");
     }
-    const known = [...blanks, ...this.#definitions.keys(), ...YARN_COLOURS.keys(), ...BUILTINS.keys(), ...STATEMENT_WORDS];
-    const guess = closest(name, known);
+    // Comparing names takes time, and nobody reads the hundredth guess.
+    if (++this.#guesses > MAX_GUESSES) return new SourceError(`\`${name}\` is not defined`, span);
+    const own = closest(name, [...blanks, ...this.#definitions.keys()]);
+    const usual = own ? undefined : OTHER_WORDS.get(name.toLowerCase());
+    if (usual) return new SourceError(`\`${name}\` is not defined`, span, `the word for that here is \`${usual}\``);
+    const guess = own ?? closest(name, [...YARN_COLOURS.keys(), ...BUILTINS.keys(), ...STATEMENT_WORDS]);
     const help = guess ? `did you mean \`${guess}\`?` : `names have to be defined first, as in: let ${name} = 1 2 3 4`;
     return new SourceError(`\`${name}\` is not defined`, span, help);
   }
@@ -324,7 +342,7 @@ class Compiler {
   }
 
   /** The value of an expression that has to be one plain number, such as a count. */
-  #oneNumber(expression: Expression, blanks: Blanks): number {
+  #oneNumber(expression: Expression, blanks: Blanks, least = 1): number {
     const { steps } = this.#numbersFrom(expression, blanks);
     const only = steps[0]!.value;
     if (steps.length !== 1 || only.length > 1) {
@@ -332,28 +350,29 @@ class Compiler {
       throw new SourceError(`this has to be one number, but it is ${what}`, expression.span);
     }
     const number = only[0] ?? 0;
-    if (number < 1 || number > MAX_STEPS) {
+    if (number < least || number > MAX_STEPS) {
       throw new SourceError(`this number can be from 1 to ${MAX_STEPS.toLocaleString("en-US")}`, expression.span);
     }
     return number;
   }
 
-  #merge(a: Numbers, b: Numbers, span: Span): Numbers {
-    const length = Math.max(a.steps.length, b.steps.length);
-    const fits = ({ steps }: Numbers): boolean => steps.length === length || steps.length === 1;
-    if (!fits(a) || !fits(b)) {
+  /** Joins sequences step by step. A sequence of one step goes with every step of the others. */
+  #merge(parts: readonly Numbers[], span: Span): Numbers {
+    const longest = parts.reduce((a, b) => (b.steps.length > a.steps.length ? b : a)).steps.length;
+    const misfit = parts.find(({ steps }) => steps.length !== longest && steps.length !== 1);
+    if (misfit) {
+      const [first, second] = misfit === parts[0] ? [misfit.steps.length, longest] : [longest, misfit.steps.length];
       throw new SourceError(
-        `\`+\` joins ${describeSteps(a.steps.length)} to ${describeSteps(b.steps.length)}`,
+        `\`+\` joins ${describeSteps(first)} to ${describeSteps(second)}`,
         span,
         "both sides need the same number of steps, or one of them just one",
       );
     }
     const steps: Step<NumberSet>[] = [];
-    for (let i = 0; i < length; i++) {
-      const left = a.steps[a.steps.length === 1 ? 0 : i]!.value;
-      const right = b.steps[b.steps.length === 1 ? 0 : i]!.value;
-      this.#spend(1 + left.length + right.length, span);
-      steps.push({ value: numberSet([...left, ...right]), span });
+    for (let i = 0; i < longest; i++) {
+      const joined = parts.flatMap(({ steps: from }) => from[from.length === 1 ? 0 : i]!.value);
+      this.#spend(1 + joined.length, span);
+      steps.push({ value: numberSet(joined), span });
     }
     return { kind: "numbers", steps };
   }
@@ -404,7 +423,7 @@ class Compiler {
         if (argument.kind !== "ratio") {
           throw new SourceError(`\`${name}\` needs a ratio`, argument.span, "for example: twill(2/2)");
         }
-        return argument.parts.map((part) => this.#oneNumber(part, blanks));
+        return argument.parts.map((part) => this.#oneNumber(part, blanks, 0));
       },
       applyEach: (index, steps) => {
         const argument = at(index);
@@ -588,9 +607,10 @@ class Compiler {
   #checkShafts(threading: Numbers, moving: Numbers): void {
     const limit = this.#numbers.get("shafts");
     for (const sequence of [threading, moving]) {
-      this.#checkRange(sequence, limit?.value ?? MAX_NUMBER, (n) =>
-        limit ? `there is no shaft ${n}: this loom has ${limit.value}` : `shaft ${n} is too high; the most is ${MAX_NUMBER}`,
-      );
+      this.#checkRange(sequence, limit?.value ?? MAX_NUMBER, (tooHigh, isOne) => {
+        if (!limit) return `${isOne ? "shaft" : "shafts"} ${tooHigh} ${isOne ? "is" : "are"} too high; the most is ${MAX_NUMBER}`;
+        return `there ${isOne ? "is no shaft" : "are no shafts"} ${tooHigh}: this loom has ${limit.value}`;
+      });
     }
     if (limit) return;
     // Without a stated number of shafts, one that nothing is threaded on is probably a slip.
@@ -611,14 +631,30 @@ class Compiler {
       this.#error(`the tie-up has ${tied} treadles, but ${most}`, tieup.steps[limit ?? MAX_NUMBER]!.span);
       return;
     }
-    this.#checkRange(treadling, tied, (n) => `treadle ${n} is not in the tie-up, which has ${tied}`);
+    this.#checkRange(treadling, tied, (tooHigh, isOne) =>
+      `${isOne ? "treadle" : "treadles"} ${tooHigh} ${isOne ? "is" : "are"} not in the tie-up, which has ${tied}`,
+    );
   }
 
   /** Reports numbers that are too high, once for each place they are written. */
-  #checkRange(sequence: Numbers, most: number, message: (n: number) => string): void {
-    for (const step of sequence.steps) {
+  #checkRange(sequence: Numbers, most: number, message: (tooHigh: string, isOne: boolean) => string): void {
+    const places = new Map<Span, { lowest: number; highest: number }>();
+    for (const { value, span } of sequence.steps) {
       // Numbers in a step are in order, so the last is the highest.
-      if ((step.value.at(-1) ?? 0) > most) this.#error(message(step.value.find((n) => n > most)!), step.span);
+      const highest = value.at(-1) ?? 0;
+      if (highest <= most) continue;
+      const lowest = value.find((n) => n > most)!;
+      const place = places.get(span);
+      if (place) {
+        place.lowest = Math.min(place.lowest, lowest);
+        place.highest = Math.max(place.highest, highest);
+      } else {
+        places.set(span, { lowest, highest });
+      }
+    }
+    for (const [span, { lowest, highest }] of places) {
+      const isOne = lowest === highest;
+      this.#error(message(isOne ? String(lowest) : `${lowest} to ${highest}`, isOne), span);
     }
   }
 
@@ -656,7 +692,7 @@ class AlreadyReported extends SourceError {
 
 function requireNumbers(value: Value, span: Span): Numbers {
   if (value.kind === "numbers") return value;
-  throw new SourceError("this needs numbers, but it is a colour", span);
+  throw new SourceError("this needs numbers, but it is a colour", span, "to repeat a colour, put it first, as in indigo * 4");
 }
 
 function misplacedRatio(span: Span): SourceError {

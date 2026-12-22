@@ -86,8 +86,9 @@ repeat, since the last end of one repeat sits next to the first end of the next.
 ### Fewest shafts
 
 Two ends that behave differently on any pick cannot share a shaft, and two that
-always behave the same can. So the fewest shafts for a drawdown is the number of
-different columns, and no search is needed. The same argument gives the fewest
+always behave the same can. So with each end on one shaft, which is how nearly all
+looms are threaded, the fewest shafts for a drawdown is the number of different
+columns, and no search is needed. The same argument gives the fewest
 treadles when the weaver presses one at a time.
 
 Pressing two treadles together can need fewer. Finding the fewest is a hard
@@ -104,7 +105,7 @@ tested against something that did not come from this code:
 - published counts: of the 65,536 possible 4×4 grids, 22,730 hold together, and
   a set of 3-shaft designs counted by Rasmussen;
 - published worked examples, such as Clapham's row-and-column test and the
-  satin counters for 5 to 24 shafts;
+  satin counters for 2 to 24 shafts;
 - a second implementation of the same question written a different way;
 - laws that must hold for random drafts, such as reading back a written file
   gives the same draft.

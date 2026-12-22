@@ -37,21 +37,30 @@ export function readWif(text: string): WifResult {
   const picks = threads("WEFT", ["TREADLING", "LIFTPLAN"]);
   const threading = file.sets("THREADING", ends);
 
-  const hasTreadling = file.sections.has("treadling") && file.sections.has("tieup");
-  const hasPlan = file.sections.has("liftplan");
+  // Some programs write every heading, whether or not there is anything under it.
+  const hasTreadling = file.highestKey("TREADLING") > 0 && file.highestKey("TIEUP") > 0;
+  const hasPlan = file.highestKey("LIFTPLAN") > 0;
   if (!hasTreadling && !hasPlan) {
     throw new WifError("the file has neither a [TIEUP] with a [TREADLING] nor a [LIFTPLAN], so it says nothing about lifting");
   }
-  let lift: Draft["lift"];
+  let lift: Draft["lift"] | undefined;
   if (hasTreadling) {
     const treadling = file.sets("TREADLING", picks);
     const used = treadling.reduce((most, set) => Math.max(most, set.at(-1) ?? 0), 1);
     const stated = file.number("WEAVING", "Treadles") ?? 1;
     const count = withinLimit(Math.max(used, stated, file.highestKey("TIEUP")), "the number of treadles", MAX_NUMBER);
-    lift = { kind: "treadles", tieup: file.sets("TIEUP", count), treadling: repeatOf(treadling, (set) => set.join()) };
-  } else {
-    lift = { kind: "plan", plan: repeatOf(file.sets("LIFTPLAN", picks), (set) => set.join()) };
+    const listed = file.values("TIEUP");
+    const untied = treadling.flatMap((pressed) => pressed.filter((treadle) => !listed.has(treadle)))[0];
+    if (untied !== undefined) warnings.push(`treadle ${untied} is pressed, but [TIEUP] does not say what it is tied to`);
+    const tieup = file.sets("TIEUP", count);
+    lift = { kind: "treadles", tieup, treadling: repeatOf(treadling, (set) => set.join()) };
+    // A program can also fill the tables that it does not use with zeros.
+    if (hasPlan && treadling.every((pressed) => pressed.every((treadle) => tieup[treadle - 1]!.length === 0))) {
+      warnings.push("the [TIEUP] and [TREADLING] move no shafts, so the [LIFTPLAN] is used");
+      lift = undefined;
+    }
   }
+  lift ??= { kind: "plan", plan: repeatOf(file.sets("LIFTPLAN", picks), (set) => set.join()) };
 
   const moving = lift.kind === "plan" ? lift.plan : lift.tieup;
   const highestShaft = [...threading, ...moving].reduce((most, set) => Math.max(most, set.at(-1) ?? 0), 1);
@@ -90,6 +99,8 @@ export function readWif(text: string): WifResult {
   };
   const tooBig = whyTooBig(draft);
   if (tooBig) throw new WifError(tooBig.message);
+  const MOST = 20;
+  if (warnings.length > MOST) warnings.splice(MOST, Infinity, `and ${warnings.length - MOST} more like these`);
   return { draft, warnings };
 }
 
@@ -129,7 +140,7 @@ class WifFile {
     for (const [index, raw] of text.replace(/^\ufeff/, "").split(/\r\n|\r|\n/).entries()) {
       const line = raw.trim();
       if (line === "" || line.startsWith(";")) continue;
-      const heading = /^\[(.+)\]/.exec(line)?.[1]?.trim().toLowerCase();
+      const heading = /^\[([^\]]+)\]/.exec(line)?.[1]?.trim().toLowerCase();
       if (heading !== undefined) {
         section = this.sections.get(heading) ?? new Map<string, Entry>();
         this.sections.set(heading, section);
@@ -195,8 +206,11 @@ class WifFile {
   /** The colour table, scaled to the usual range of 0 to 255. */
   palette(): Map<number, Colour> {
     const range = this.text("COLOR PALETTE", "Range").split(";")[0]!.split(",").map(toWhole);
-    const low = range[0] ?? 0;
-    const high = range[1] ?? 255;
+    let [low = 0, high = 255] = range;
+    if (high <= low || (range.length === 1 && range[0] !== undefined)) {
+      this.warnings.push("the colour range is not two rising numbers, so 0 to 255 is assumed");
+      [low, high] = [0, 255];
+    }
     const colours = new Map<number, Colour>();
     for (const [number, { value, line }] of this.values("COLOR TABLE")) {
       const parts = value.split(";")[0]!.split(",").map(toWhole);
@@ -205,7 +219,7 @@ class WifFile {
         continue;
       }
       const scaled = parts.slice(0, 3).map((part) => {
-        const share = high > low ? (part! - low) / (high - low) : 0;
+        const share = (part! - low) / (high - low);
         return Math.round(Math.min(1, Math.max(0, share)) * 255);
       });
       colours.set(number, `#${scaled.map((part) => part.toString(16).padStart(2, "0")).join("")}`);

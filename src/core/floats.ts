@@ -1,5 +1,5 @@
 import type { Grid } from "./grid.ts";
-import type { Tiling } from "./weave.ts";
+import type { Tiling } from "./draft.ts";
 
 /** A stretch where one thread passes over or under several others without interlacing. */
 export interface Float {

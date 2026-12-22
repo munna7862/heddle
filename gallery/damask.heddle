@@ -1,5 +1,5 @@
 draft "Satin damask"
-note "Blocks of satin on a ground of sateen, in one colour of thread. Where the warp covers the cloth it catches the light one way, and where the weft does, the other."
+note "Blocks of satin beside blocks of sateen. Damask is often woven in a single colour, and then the pattern shows only by how each block catches the light. Two close colours stand in for the light here."
 
 let A = 1..5 * 4
 let B = 6..10 * 4

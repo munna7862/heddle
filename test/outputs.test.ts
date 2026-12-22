@@ -10,6 +10,7 @@ import { colourCloth, textDraft } from "../src/io/terminal.ts";
 import { readWif, WifError } from "../src/io/wif-read.ts";
 import { writeWif } from "../src/io/wif-write.ts";
 import { compile } from "../src/lang/compiler.ts";
+import { colourText } from "../src/lang/emit.ts";
 import { makeDraft, randomDraft, sets } from "./support/drafts.ts";
 import { forRandomCases } from "./support/random.ts";
 
@@ -99,6 +100,24 @@ Threads=9
     assert.deepEqual(readWif(BY_HAND.replaceAll("\n", "\r\n")).draft, draft);
   });
 
+  test("headings with nothing under them do not hide a lift plan", () => {
+    const text = "[THREADING]\n1=1\n2=2\n[TIEUP]\n[TREADLING]\n[LIFTPLAN]\n1=1\n2=2\n[WARP]\nThreads=2\n[WEFT]\nThreads=2\n[WEAVING] ; [sic]\nRising Shed=1";
+    const { draft, warnings } = readWif(text);
+    assert.deepEqual(draft.lift, { kind: "plan", plan: [[1], [2]] });
+    assert.deepEqual(warnings, []);
+  });
+
+  test("tables filled with zeros do not hide a lift plan either", () => {
+    const file = (tieup: string, treadling: string): string =>
+      `[WEAVING]\nRising Shed=1\n[THREADING]\n1=1\n2=2\n[TIEUP]\n${tieup}\n[TREADLING]\n${treadling}\n[LIFTPLAN]\n1=1\n2=2\n[WARP]\nThreads=2\n[WEFT]\nThreads=2`;
+    for (const text of [file("1=0\n2=", "1=0\n2=0"), file("1=1\n2=2", "1=0\n2=0"), file("1=\n2=", "1=1\n2=2")]) {
+      const { draft, warnings } = readWif(text);
+      assert.deepEqual(draft.lift, { kind: "plan", plan: [[1], [2]] });
+      assert.match(warnings.join(), /move no shafts, so the \[LIFTPLAN\] is used/);
+    }
+    assert.equal(readWif(file("1=1\n2=2", "1=1\n2=2")).draft.lift.kind, "treadles");
+  });
+
   test("a lift plan is read when there is no treadling", () => {
     const plan = makeDraft({ threading: sets(1, 2), lift: { kind: "plan", plan: sets(1, 2, 0) }, shed: "sinking" });
     const { draft } = readWif(writeWif(plan));
@@ -121,6 +140,15 @@ Threads=9
     assert.match(warningsFor((t) => t.replace("SHAFTS=4", "Shafts=2"))[0]!, /says 2 shafts but uses shaft 4/);
     assert.match(warningsFor((t) => t.replace("3=3\n", "3=3\n3=2\n"))[0]!, /repeats "3"/);
     assert.match(warningsFor((t) => t.replace("999,0,0", "red"))[0]!, /colour 1 is not three numbers/);
+    assert.match(warningsFor((t) => t.replace("4=2,1", "4=2,5"))[0]!, /treadle 5 is pressed, but/);
+    for (const range of ["255", "255,0", "7,7"]) {
+      const { draft, warnings } = readWif(BY_HAND.replace(/^Range=.*$/im, `Range=${range}`));
+      assert.match(warnings.join(), /0 to 255 is assumed/, range);
+      assert.ok(draft.warp.concat(draft.weft).some((colour) => colour !== "#000000"));
+    }
+    const many = warningsFor((t) => t + "Threads=1\n".repeat(5000));
+    assert.equal(many.length, 21);
+    assert.equal(many.at(-1), "and 4980 more like these");
   });
 
   test("explains why a file cannot be read", () => {
@@ -180,9 +208,10 @@ describe("pictures", () => {
       const [ends, picks] = [random.int(1, 20), random.int(1, 20)];
       const expected = colours(draft, picks, ends);
       const at = (view: object): string[][] => paint(drawCloth(draft, { ends, picks, ...view }), ends, picks);
-      assert.deepEqual(at({ firstEnd: "left" }), expected);
-      assert.deepEqual(at({}), expected.map((row) => row.toReversed()));
-      assert.deepEqual(at({ firstEnd: "left", firstPick: "bottom" }), expected.toReversed());
+      assert.deepEqual(at({ firstEnd: "left", firstPick: "top" }), expected);
+      assert.deepEqual(at({ firstPick: "top" }), expected.map((row) => row.toReversed()));
+      // Unless told otherwise, the cloth is as it lies on the loom: pick 1 nearest the weaver, end 1 on the right.
+      assert.deepEqual(at({}), expected.toReversed().map((row) => row.toReversed()));
     });
   });
 
@@ -192,7 +221,7 @@ describe("pictures", () => {
       const [ends, picks] = [random.int(1, 12), random.int(1, 12)];
       const under = colours({ ...draft, shed: draft.shed === "rising" ? "sinking" : "rising" }, picks, ends);
       // End 1 is on the right from the front, so it is on the left from the back.
-      assert.deepEqual(paint(drawCloth(draft, { ends, picks, side: "back" }), ends, picks), under);
+      assert.deepEqual(paint(drawCloth(draft, { ends, picks, side: "back" }), ends, picks), under.toReversed());
     });
   });
 
@@ -213,10 +242,13 @@ describe("pictures", () => {
         "",
       ].join("\n"),
     );
-    // The filled squares of the SVG are the same ones.
+    // The filled squares of the SVG are the same ones, in the same places.
     const svg = drawDraft({ ...twill, ends: 4, picks: 4 });
-    const filled = /<path fill="#20242c" d="([^"]*)"/.exec(svg)![1]!.match(/M/g)!.length;
-    assert.equal(filled, text.match(/■/g)!.length);
+    const squares = [.../<path fill="#20242c" d="([^"]*)"/.exec(svg)![1]!.matchAll(/M([\d.]+) ([\d.]+)/g)];
+    const rows = text.split("\n").map((line) => [...line.replace("  ", " _ ").replaceAll(" ", "")]);
+    const expected = rows.flatMap((row, y) => row.flatMap((mark, x) => (mark === "■" ? [`${x} ${y}`] : [])));
+    // The threading starts below the colour bar and half a square of space.
+    assert.deepEqual(squares.map(([, x, y]) => `${Math.floor(Number(x))} ${Math.floor(Number(y) - 1.5)}`).sort(), expected.sort());
   });
 
   test("a title cannot break out of the picture", () => {
@@ -240,8 +272,12 @@ describe("pictures", () => {
     const lines = colourCloth({ ...twill, ends: 4, picks: 5 }).trimEnd().split("\n");
     assert.equal(lines.length, 3);
     assert.equal(lines[0]!.match(/▀/g)!.length, 4);
-    // The first pick has the warp on top at ends 1 and 2, which are on the right.
-    assert.ok(lines[0]!.startsWith("\u001b[38;2;221;238;255m\u001b[48;2;221;238;255m▀"));
+    // The first pick is on the last line, and has the warp on top at ends 1 and 2, which are on the right.
+    const [warp, weft] = ["17;34;51", "221;238;255"];
+    const colours = [...lines[2]!.matchAll(/38;2;([\d;]+)m/g)].map(([, colour]) => colour);
+    assert.deepEqual(colours, [weft, weft, warp, warp]);
+    const back = colourCloth({ ...twill, ends: 4, picks: 5 }, { side: "back" }).trimEnd().split("\n");
+    assert.deepEqual([...back[2]!.matchAll(/38;2;([\d;]+)m/g)].map(([, colour]) => colour), [weft, weft, warp, warp]);
   });
 });
 
@@ -270,6 +306,23 @@ describe("instructions", () => {
     assert.match(steps, /## Before you start\n\n- \*\*End 3 is never caught by the weft\.\*\*/);
   });
 
+  test("say how to weave a hem only as far as the tie-up allows", () => {
+    const hemWith = (...tieup: (number | number[])[]): string =>
+      writeSteps({ ...twill, lift: { ...twill.lift, tieup: sets(...tieup) } as Draft["lift"], treadles: tieup.length });
+    assert.match(writeSteps(twill), /The treadles are not tied for this, so it takes two more/);
+    assert.match(hemWith([1, 2], [2, 3], [3, 4], [1, 4], [2, 4], [1, 3]), /Those are treadles 6 and 5\./);
+    assert.match(hemWith(1, 2, 3, 4), /For that, press 1 and 3, then 2 and 4\./);
+    assert.match(hemWith(4, [1, 3], 2, 1), /For that, press 2, then 1 and 3\./);
+    assert.match(hemWith([1, 3], [1, 2], [2, 3], [1, 4]), /Pressing 1 does the first of these, but the other takes one more treadle/);
+    assert.match(hemWith([1, 2], [2, 4], [2, 3], [1, 4]), /Pressing 2 does the second of these/);
+  });
+
+  test("ask only for the size that is missing", () => {
+    assert.match(writeSteps(twill), /Add `ends` and `picks` to the draft/);
+    assert.match(writeSteps({ ...twill, ends: 40 }), /Add `picks` to the draft/);
+    assert.doesNotMatch(writeSteps({ ...twill, ends: 40, picks: 40 }), /to the draft/);
+  });
+
   test("following them by hand gives the cloth", () => {
     forRandomCases(200, (random) => {
       const draft = randomDraft(random);
@@ -277,6 +330,7 @@ describe("instructions", () => {
       if (ends > 400 || picks > 400) return;
       const text = writeSteps(draft);
       assert.deepEqual(threadingFrom(text, ends), Array.from({ length: ends }, (_, e) => cycle(draft.threading, e).join("+") || "none"));
+      assert.deepEqual(warpFrom(text), Array.from({ length: ends }, (_, e) => colourText(cycle(draft.warp, e))));
       const lifts = liftPlan(draft);
       assert.deepEqual(liftsFrom(text, picks), Array.from({ length: picks }, (_, p) => cycle(lifts, p).join(", ") || "none"));
     });
@@ -288,6 +342,23 @@ function threadingFrom(text: string, ends: number): string[] {
   const section = text.split("The shaft for each end")[1]!.split("\n## ")[0]!;
   const group = [...section.matchAll(/`([^`]+)`/g)].flatMap(([, row]) => row!.split(/ · | /));
   return follow(section, group, ends);
+}
+
+/** Follows the instructions for winding the warp, and gives the colour of each end. */
+function warpFrom(text: string): string[] {
+  const section = text.split("## 1. Wind the warp\n")[1]!.split("\n## ")[0]!;
+  const [totals, order] = section.split("In order, starting from end 1:");
+  if (order === undefined) {
+    const [, colour, count] = /- (\S+): ([\d,]+) ends?/.exec(totals!)!;
+    return Array<string>(Number(count)).fill(colour!);
+  }
+  return [...order.matchAll(/^- (?:(\d+) times: |then: )?(.*)$/gm)].flatMap(([, times, stripes]) => {
+    const once = stripes!.split(", ").flatMap((stripe) => {
+      const [count, colour] = stripe.split(" ");
+      return Array<string>(Number(count)).fill(colour!);
+    });
+    return Array.from({ length: Number(times ?? 1) }, () => once).flat();
+  });
 }
 
 /** Follows the instructions for weaving, and gives the shafts moved on each pick. */

@@ -1,9 +1,9 @@
 draft "Denim"
-note "A 3/1 twill with a coloured warp and a white weft. The warp covers the face, which is why jeans are pale inside."
+note "A 3/1 twill with a coloured warp and a white weft. The warp covers the face, which is why jeans are pale inside. Treadling downwards makes the lines lean to the right, as most jeans do."
 
 threading: 1..4
 tieup:     twill(3/1)
-treadling: 1..4
+treadling: 4..1
 
 warp: indigo
 weft: white

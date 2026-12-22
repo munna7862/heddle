@@ -1,5 +1,5 @@
 draft "2/2 twill"
-note "Over two, under two, and one step along each pick. Tweed, flannel and most suits."
+note "Over two, under two, and one step along each pick. Most tweed is woven this way."
 
 threading: 1..4
 tieup:     twill(2/2)

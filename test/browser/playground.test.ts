@@ -31,6 +31,8 @@ describe("the playground", () => {
 
   async function open(options: Parameters<Browser["newPage"]>[0]): Promise<Page> {
     const opened = await browser.newPage({ viewport: { width: 1360, height: 900 }, ...options });
+    // Nothing here is slow, so a wait this long means that something is wrong.
+    opened.setDefaultTimeout(5000);
     opened.on("pageerror", (error) => faults.push(String(error)));
     opened.on("console", (message) => message.type() === "error" && faults.push(message.text()));
     opened.on("request", (request) => /^(file|data|blob):/.test(request.url()) || faults.push(`asked for ${request.url()}`));
@@ -104,12 +106,25 @@ describe("the playground", () => {
     await page.selectOption("#extent", "24");
     const box = (await page.locator("#picture svg").boundingBox())!;
     const cell = Math.min(box.width, box.height) / 24;
-    // End 1 is on the right. In Rosepath it goes over pick 1 and under pick 2.
+    // End 1 is on the right and pick 1 at the bottom. In Rosepath end 1 goes over pick 1 and under pick 2.
     const right = box.x + box.width / 2 + cell * 12;
-    await page.mouse.move(right - cell / 2, box.y + cell / 2);
+    await page.mouse.move(right - cell / 2, box.y + box.height - cell / 2);
     assert.equal(await page.textContent("#readout"), "End 1, on shaft 1, goes over pick 1.");
-    await page.mouse.move(right - cell / 2, box.y + cell * 1.5);
+    await page.mouse.move(right - cell / 2, box.y + box.height - cell * 1.5);
     assert.equal(await page.textContent("#readout"), "End 1, on shaft 1, goes under pick 2.");
+    assert.deepEqual(await page.locator("#picture svg").boundingBox(), box, "the picture stays put under the pointer");
+    noFaults();
+  });
+
+  test("the whole picture and its caption fit in the window", async () => {
+    for (const [width, height] of [[1360, 900], [1024, 700]] as const) {
+      await page.setViewportSize({ width, height });
+      for (const tab of ["cloth", "back", "draft"]) {
+        await page.click(`[data-tab=${tab}]`);
+        const box = (await page.locator("#readout").boundingBox())!;
+        assert.ok(box.y + box.height <= height, `${tab} and its caption end at ${box.y + box.height} in a window ${height} high`);
+      }
+    }
     noFaults();
   });
 
@@ -125,6 +140,61 @@ describe("the playground", () => {
     assert.equal(await page.textContent("#steps h1"), "Overshot");
     assert.equal(await page.locator("#steps table").count(), 3);
     await shoot("steps");
+    noFaults();
+  });
+
+  test("shows a cloth of a chosen size at that size", async () => {
+    await write("threading: 1..4 tieup: twill(2/2) treadling: 1..4 ends 10 picks 6");
+    assert.match((await page.textContent("#picture svg title"))!, /10 ends by 6 picks/);
+    await write("threading: 1..4 tieup: twill(2/2) treadling: 1..4 ends 500 picks 500");
+    assert.match((await page.textContent("#readout"))!, /This shows 48 of 500 ends and 48 of 500 picks/);
+    noFaults();
+  });
+
+  test("the place at the loom belongs to one cloth, and survives a half-typed number", async () => {
+    const cloth = (picks: number): string => `threading: 1..4 tieup: twill(2/2) treadling: 1..4 picks ${picks}`;
+    await page.click("[data-tab=loom]");
+    await write(cloth(300));
+    for (let i = 0; i < 30; i++) await page.click("#pick-next");
+    await write(cloth(4));
+    assert.equal(await page.textContent("#pick-count"), "Pick 4 of 4");
+    await write(cloth(400));
+    assert.equal(await page.textContent("#pick-count"), "Pick 31 of 400");
+    await page.click("[data-tab=cloth]");
+    await page.selectOption("#examples", "tartan");
+    await page.reload();
+    await page.click("[data-tab=loom]");
+    assert.equal(await page.textContent("#pick-count"), "Pick 1 of 188");
+    // Going back in the browser is not going back a pick.
+    await page.focus("#pick-next");
+    await page.click("#pick-next");
+    await page.keyboard.press("Control+ArrowRight");
+    assert.equal(await page.textContent("#pick-count"), "Pick 2 of 188");
+    noFaults();
+  });
+
+  test("an old picture is always marked as old", async () => {
+    await write("threading: 1 2 oops");
+    await page.click("[data-tab=paint]");
+    assert.ok(await page.isHidden("#stale"));
+    await page.click("[data-tab=cloth]");
+    assert.ok(await page.isVisible("#stale"));
+    // Starting again with a mistake on the page, there is no picture yet, but painting still works.
+    await page.reload();
+    assert.match((await verdict())!, /mistake/);
+    await page.click("[data-tab=paint]");
+    assert.ok(await page.isVisible("#canvas svg"));
+    noFaults();
+  });
+
+  test("the examples can be flipped through with the keyboard", async () => {
+    await page.focus("#examples");
+    await page.selectOption("#examples", "damask");
+    assert.equal(await page.evaluate(() => document.activeElement!.id), "examples");
+    assert.equal(await page.inputValue("#examples"), "damask");
+    await page.focus("#source");
+    await page.keyboard.type("//");
+    assert.equal(await page.inputValue("#examples"), "");
     noFaults();
   });
 
@@ -175,12 +245,41 @@ describe("the playground", () => {
     noFaults();
   });
 
+  test("a painting is not easily lost", async () => {
+    await page.click("[data-tab=paint]");
+    await page.click("#paint-copy");
+    const painted = (): Promise<string> => page.innerHTML("#canvas");
+    const before = await painted();
+    await page.fill("#paint-ends", "");
+    await page.focus("#paint-picks");
+    assert.notEqual(await page.inputValue("#paint-ends"), "");
+    assert.equal(await painted(), before);
+    await page.click("#paint-clear");
+    assert.notEqual(await painted(), before);
+    await page.click("#paint-undo");
+    assert.equal(await painted(), before);
+    await page.reload();
+    assert.equal(await painted(), before);
+    // One quick stroke from corner to corner fills the whole diagonal.
+    await page.click("#paint-clear");
+    const box = (await page.locator("#canvas svg").boundingBox())!;
+    await page.mouse.move(box.x + 4, box.y + 4);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width - 4, box.y + box.height - 4);
+    await page.mouse.up();
+    assert.match((await page.textContent("#paint-answer"))!, /This needs 8 shafts and 8 treadles\. The cloth holds together\./);
+    noFaults();
+  });
+
   test("saves a WIF file that opens again as the same cloth", async () => {
     await page.selectOption("#examples", "damask");
+    // A WIF file says how large its cloth is, so compare one whole cloth and not a view that repeats it.
+    await page.selectOption("#extent", "whole");
     const pictureOf = (): Promise<string> => page.innerHTML("#picture");
     const cloth = await pictureOf();
     const saving = page.waitForEvent("download");
-    await page.selectOption("#save", "wif");
+    await page.selectOption("#save-as", "wif");
+    await page.click("#save");
     const saved = await saving;
     assert.equal(saved.suggestedFilename(), "satin-damask.wif");
     const wif = readFileSync((await saved.path())!, "utf8");
@@ -189,6 +288,11 @@ describe("the playground", () => {
     await page.setInputFiles("#file", { name: "x.wif", mimeType: "text/plain", buffer: Buffer.from(wif) });
     await page.waitForFunction(() => document.querySelector("#verdict")!.textContent!.includes("holds together"));
     assert.equal(await pictureOf(), cloth);
+    const unsure = wif.replace(/Rising Shed=.*\r\n/, "");
+    await page.setInputFiles("#file", { name: "unsure.wif", mimeType: "text/plain", buffer: Buffer.from(unsure) });
+    // The warning has to outlast the pause after which the page looks at the text again.
+    await page.waitForTimeout(500);
+    assert.match((await page.textContent("#messages"))!, /a rising shed is assumed/);
     await page.setInputFiles("#file", { name: "bad.wif", mimeType: "text/plain", buffer: Buffer.from("nonsense") });
     await page.waitForFunction(() => document.querySelector("#messages")!.textContent!.includes("cannot be read"));
     noFaults();

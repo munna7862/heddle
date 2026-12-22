@@ -21,6 +21,8 @@ export interface Position {
 
 const LINE_BREAK = /\r\n|\r|\n/;
 
+const LONGEST_LINE = 160;
+
 /** Finds the line and column of an offset. */
 export function positionAt(source: string, offset: number): Position {
   const before = source.slice(0, offset).split(LINE_BREAK);
@@ -44,13 +46,16 @@ export function formatDiagnostic(diagnostic: Diagnostic, source: string, fileNam
   let indent = " ";
   if (span) {
     const { line, column } = positionAt(source, span.start);
-    const text = source.split(LINE_BREAK)[line - 1]!;
+    const whole = source.split(LINE_BREAK)[line - 1]!;
+    // A very long line is shown only around the place that matters.
+    const from = column > LONGEST_LINE ? column - LONGEST_LINE / 2 : 0;
+    const text = whole.slice(from, from + LONGEST_LINE);
     const number = String(line);
     indent = " ".repeat(number.length);
     // A span can run over several lines, but only its first line is shown.
-    const width = Math.max(1, Math.min(span.end - span.start, text.length - column + 1));
+    const width = Math.max(1, Math.min(span.end - span.start, from + text.length - column + 1));
     // Keep tabs in the padding so that the marker lines up however wide they are drawn.
-    const padding = text.slice(0, column - 1).replace(/[^\t]/g, " ");
+    const padding = text.slice(0, column - 1 - from).replace(/[^\t]/g, " ");
     lines.push(`${indent}--> ${fileName}:${line}:${column}`);
     lines.push(`${indent} |`);
     lines.push(`${number} | ${text}`);
