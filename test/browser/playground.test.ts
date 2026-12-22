@@ -8,6 +8,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, readFileSync } from "node:fs";
 import { after, before, beforeEach, describe, test } from "node:test";
 import { chromium, type Browser, type Page } from "playwright-core";
+import { audit, layout } from "./audit.ts";
 
 const PAGE = new URL("../../playground/heddle.html", import.meta.url).href;
 const { SCREENSHOTS } = process.env;
@@ -189,6 +190,25 @@ describe("the playground", () => {
     await page.waitForFunction(() => document.querySelector("#messages")!.textContent!.includes("cannot be read"));
     noFaults();
   });
+
+  for (const [device, width, height] of [["desktop", 1360, 900], ["small laptop", 1024, 700], ["phone", 390, 844]] as const) {
+    for (const colorScheme of ["light", "dark"] as const) {
+      test(`is easy to read and use on a ${device}, ${colorScheme}`, async () => {
+        const view = await open({ viewport: { width, height }, colorScheme });
+        await view.selectOption("#examples", "overshot");
+        const troubles: string[] = [];
+        for (const tab of ["cloth", "back", "draft", "steps", "loom", "paint"]) {
+          await view.click(`[data-tab=${tab}]`);
+          troubles.push(...(await audit(view)).map((trouble) => `${tab}: ${trouble}`));
+          if (colorScheme === "light") console.log(`${device}, ${tab}\n${await layout(view)}\n`);
+        }
+        await view.fill("#source", "threading: 1..4 warp: indgo\ntieup: 1 +\ntreadling: 9");
+        await view.waitForTimeout(300);
+        troubles.push(...(await audit(view)).map((trouble) => `mistakes: ${trouble}`));
+        assert.deepEqual(troubles, []);
+      });
+    }
+  }
 
   test("fits a phone, and has a dark side", async () => {
     const phone = await open({ viewport: { width: 390, height: 844 }, colorScheme: "dark" });

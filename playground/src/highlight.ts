@@ -49,18 +49,24 @@ export function highlight(source: string, diagnostics: readonly Diagnostic[]): s
 
   let html = "";
   let next = 0;
+  let within: (typeof faults)[number] | undefined;
   for (let i = 0; i + 1 < places.length; i++) {
     const [start, end] = [places[i]!, places[i + 1]!];
     while (next < pieces.length && pieces[next]!.end <= start) next++;
     const piece = pieces[next] && pieces[next]!.start <= start ? pieces[next] : undefined;
     const fault = faults.find((f) => f.start <= start && end <= f.end);
+    if (fault !== within) {
+      html += `${within ? "</span>" : ""}${fault ? `<span class="${fault.className}">` : ""}`;
+      within = fault;
+    }
     let text = escapeXml(source.slice(start, end));
     if (piece) {
       const style = piece.colour ? ` style="--yarn:${piece.colour}"` : "";
       text = `<span class="${piece.className}"${style}>${text}</span>`;
     }
-    html += fault ? `<span class="${fault.className}">${text}</span>` : text;
+    html += text;
   }
+  if (within) html += "</span>";
   // A line break at the very end takes up no room in HTML, but it does in a text box.
   return `${html}\n`;
 }

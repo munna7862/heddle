@@ -24,6 +24,12 @@ describe("colouring the source", () => {
     );
   });
 
+  test("underlines a mistake in one piece", () => {
+    const source = "threading: 1..5";
+    const html = highlight(source, [{ severity: "error", message: "", span: { start: 11, end: 15 } }]);
+    assert.ok(html.endsWith('<span class="t-error">1<span class="t-mark">..</span>5</span>\n'), html);
+  });
+
   test("never changes the text, whatever it is and wherever the mistakes are", () => {
     const pieces = ["warp:", "indigo", "#abc", "// c", "\n", '"x"', '"', "<b>", "&", "(", "1..4", " ", "let", "é", "🧵", "treadling: 9"];
     forRandomCases(2000, (random) => {
