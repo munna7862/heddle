@@ -1,0 +1,20 @@
+{
+  "name": "heddle-lang",
+  "version": "0.1.0",
+  "private": true,
+  "description": "A small language for designing woven cloth",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "node --test"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.8",
+    "esbuild": "0.28.2",
+    "typescript": "7.1.2"
+  }
+}
