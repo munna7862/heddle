@@ -1,7 +1,7 @@
 import { gcd, lcm } from "../core/math.ts";
 import type { NumberSet } from "../core/draft.ts";
 import { SourceError, type Span } from "./diagnostics.ts";
-import { join, MAX_NUMBER, withSteps, type Numbers, type Step, type Value } from "./values.ts";
+import { join, MAX_NUMBER, MAX_STEPS, withSteps, type Numbers, type Step, type Value } from "./values.ts";
 
 /** What a built-in function can ask of the compiler. */
 export interface Call {
@@ -21,8 +21,11 @@ export interface Call {
   ratio(index: number): readonly number[];
   /** Fills in a named function with each step in turn. */
   applyEach(functionIndex: number, steps: Value): Value;
-  /** Makes sure a result of this many steps is allowed before it is built. */
-  reserve(steps: number): void;
+  /**
+   * Makes sure a result is allowed before it is built. Steps that hold many
+   * numbers, such as a wide tie-up, say how many.
+   */
+  reserve(steps: number, numbers?: number): void;
 }
 
 export interface Builtin {
@@ -69,7 +72,7 @@ export const BUILTINS: ReadonlyMap<string, Builtin> = new Map(
       const times = call.number(1);
       const by = call.number(2);
       const size = call.number(3);
-      call.reserve(value.steps.length * times);
+      call.reserve(value.steps.length * times, 0);
       const steps = Array.from({ length: times }, (_, i) => shifted(call, value, by * i, size)).flat();
       return { kind: "numbers", steps };
     }),
@@ -79,11 +82,13 @@ export const BUILTINS: ReadonlyMap<string, Builtin> = new Map(
       most: Infinity,
       run: (call) => {
         const values = Array.from({ length: call.count }, (_, i) => call.value(i));
-        let rounds = 1;
-        for (const value of values) {
-          rounds = lcm(rounds, value.steps.length);
-          call.reserve(rounds * values.length);
-        }
+        // Lengths of at most 100,000 can only pass that once here, long before a number loses precision.
+        const rounds = values.reduce((soFar, value) => {
+          const next = lcm(soFar, value.steps.length);
+          if (next * values.length > MAX_STEPS) call.reserve(next * values.length);
+          return next;
+        }, 1);
+        call.reserve(rounds * values.length);
         // Check that the kinds match before mixing the steps.
         join(values, values.map((_, i) => call.spanOf(i)));
         const steps: Step<never>[] = [];
@@ -130,6 +135,10 @@ function builtin(usage: string, values: number, run: Builtin["run"]): Builtin {
 
 function shifted(call: Call, value: Numbers, by: number, size: number): Step<NumberSet>[] {
   checkShafts(size, call.spanOf(call.count - 1));
+  call.reserve(
+    value.steps.length,
+    value.steps.reduce((most, step) => Math.max(most, step.value.length), 1),
+  );
   return value.steps.map((step) => {
     const over = step.value.find((n) => n > size);
     if (over !== undefined) {
@@ -146,7 +155,7 @@ function shifted(call: Call, value: Numbers, by: number, size: number): Step<Num
 }
 
 function tieup(call: Call, treadles: number, shaftsFor: (treadle: number) => number[]): Value {
-  call.reserve(treadles);
+  call.reserve(treadles, treadles);
   const steps = Array.from({ length: treadles }, (_, treadle) => ({
     value: shaftsFor(treadle).sort((a, b) => a - b),
     span: call.span,
@@ -170,9 +179,12 @@ function satinMove(call: Call, name: string): { shafts: number; move: number } {
       "the smallest is on 5 shafts, and 6 has none either",
     );
   }
+  if (move >= shafts) {
+    throw new SourceError(`the move has to be less than the number of shafts, ${shafts}`, call.spanOf(1));
+  }
   if (!moves.includes(move)) {
     const listed = moves.length <= 12 ? moves.join(", ") : `${moves.slice(0, 12).join(", ")} and more`;
-    const divisor = gcd(shafts, move % shafts);
+    const divisor = gcd(shafts, move);
     const reason =
       divisor === 1 ? "makes a twill" : `leaves threads uncaught, since both divide by ${divisor}`;
     throw new SourceError(

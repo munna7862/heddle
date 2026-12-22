@@ -81,7 +81,8 @@ let unit(k) = 1 k 2 k              // one block of summer and winter
 threading: unit(3) * 2 unit(4)
 ```
 
-A name must be defined before it is used. There must be no space between a name
+A name must be defined before it is used, and that goes for names inside a
+function too, so a function cannot use itself. There must be no space between a name
 and its opening bracket: `unit(3)` fills in the blank, while `A (1 2)` is `A`
 followed by `1 2`.
 
@@ -106,6 +107,9 @@ A regular satin needs a move that shares no divisor with the number of shafts an
 is not 1 or one less than it. None exists for 3, 4 or 6 shafts, and Heddle says
 so.
 
+These tie-ups are written for a rising shed. With `shed sinking` the tied shafts
+go down instead, so `twill(3/1)` weaves a 1/3 twill and `satin` weaves a sateen.
+
 ## Colours
 
 Write a colour as `#rgb` or `#rrggbb`, define it with `colour`, or use one of the
@@ -113,6 +117,9 @@ built-in yarn names: `white`, `cream`, `linen`, `silver`, `grey`, `charcoal`,
 `black`, `gold`, `ochre`, `orange`, `rust`, `red`, `madder`, `rose`, `plum`,
 `violet`, `indigo`, `navy`, `blue`, `sky`, `teal`, `green`, `moss`, `olive`,
 `brown`.
+
+A draft can define its own colour under one of these names, as long as it does so
+before the first place the name is used.
 
 ## Grammar
 
@@ -127,14 +134,14 @@ statement  = "draft" string | "note" string
 sequence   = repeat { repeat }
 repeat     = together { "*" operand }
 together   = range { "+" range }
-range      = operand [ ".." operand ] | hex | call | "(" sequence ")"
-operand    = number | name
+range      = operand [ ".." operand ] | hex | "(" sequence ")"
+operand    = number | name | call
 call       = name "(" argument { "," argument } ")"      (no space before the bracket)
-argument   = number "/" number { "/" number } | sequence
+argument   = operand "/" operand { "/" operand } | sequence
 ```
 
 ## Limits
 
-A sequence may have at most 100,000 steps, and shaft and treadle numbers go up to
-1,024. Both are far beyond any loom, and they stop a slip of the finger from
-filling the computer's memory.
+A sequence may have at most 100,000 steps, shaft and treadle numbers go up to
+1,024, and one repeat may have at most 4,000,000 crossings. All are far beyond any
+loom, and they stop a slip of the finger from filling the computer's memory.

@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
+import { check } from "../src/core/checks.ts";
 import type { Draft } from "../src/core/draft.ts";
 import { weave } from "../src/core/weave.ts";
 import { satinMoves } from "../src/lang/builtins.ts";
@@ -65,6 +66,8 @@ describe("sequences", () => {
     ["interleave(1, 2, 3)", "1 2 3"],
     ["twill(2/2)", "1+2 2+3 3+4 1+4"],
     ["twill(1/3)", "1 2 3 4"],
+    ["take(1..8, 3) take(4..1, 1)", "1 2 3 4"],
+    ["1 2 * take(3, 1)", "1 2 2 2"],
     ["twill(3/1/1/3)", "1+2+3+5 2+3+4+6 3+4+5+7 4+5+6+8 1+5+6+7 2+6+7+8 1+3+7+8 1+2+4+8"],
     ["sateen(5, 2)", "1 3 5 2 4"],
     ["satin(5, 2)", "2+3+4+5 1+2+4+5 1+2+3+4 1+3+4+5 1+2+3+5"],
@@ -92,6 +95,7 @@ describe("names", () => {
 
   test("blanks work as counts, ends of a run and parts of a step", () => {
     assert.equal(expand("f(3, 2)", "let f(n, times) = (1..n) * times 5+n"), "1 2 3 1 2 3 3+5");
+    assert.equal(expand("t(1)", "let t(a) = twill(a/2)"), "1 2 3");
   });
 
   test("a blank hides a name outside", () => {
@@ -165,7 +169,7 @@ describe("mistakes", () => {
     ["empty brackets", "threading: ()" + REST, ["1:12 a pair of brackets needs at least one step"]],
     ["nothing after a colon", "threading:" + REST, ["1:1 `threading` needs at least one step"]],
     ["no colon", "threading 1 2" + REST, ["1:11 `threading` needs `:` after it"]],
-    ["a repeat of nothing", "threading: * 2" + REST, ["1:1 `threading` needs at least one step"]],
+    ["a repeat of nothing", "threading: * 2" + REST, ["1:12 `*` needs a step before it"]],
     ["a repeat with no count", "threading: 1 2 *" + REST, ["1:16 `*` needs a number of times after it"]],
     ["a repeat of zero", "threading: 1 2 * 0" + REST, ["1:18 this number can be from 1 to 100,000"]],
     ["a sum with nothing", "threading: 1+" + REST, ["1:13 `+` needs a step after it"]],
@@ -174,10 +178,10 @@ describe("mistakes", () => {
     ["colours for shafts", "threading: indigo" + REST, ["1:12 `threading` needs shaft numbers, but this is a colour"]],
     ["numbers for colours", "threading: 1 2 warp: 1 2" + REST, ["1:22 `warp` needs colours, but this is a number"]],
     ["a bad colour", "threading: 1 2 warp: #12" + REST, ["1:22 #12 is not a colour"]],
-    ["a colour that is a comment", "# hello\nthreading: 1 2" + REST, ['1:1 "#" is not a colour', "1:1 a statement has to start here"]],
+    ["a comment with #", "# warp of 1, 2\nthreading: 1 2 # straight" + REST, ['1:1 "#" does not start a comment', '2:16 "#" does not start a comment']],
     ["open text", 'draft "Rose\nthreading: 1 2' + REST, ["1:7 this text has no closing quote"]],
     ["too much on a line", "shafts 4 5\nthreading: 1 2" + REST, ["1:10 `shafts` takes only one value"]],
-    ["a number missing", "shafts threading: 1 2" + REST, ["1:8 `shafts` needs a number"]],
+    ["a number missing", "shafts threading: 1 2" + REST, ["1:1 `shafts` needs a number"]],
     ["a reserved name", "let warp = 1 2\nthreading: 1 2" + REST, ["1:5 `warp` is a reserved word and cannot be a name"]],
     ["a built-in name", "let point = 1 2\nthreading: 1 2" + REST, ["1:5 `point` is a built-in function; choose another name"]],
     ["a name used twice", "let a = 1\nlet a = 2\nthreading: a 2" + REST, ["2:5 `a` is already defined"]],
@@ -191,6 +195,23 @@ describe("mistakes", () => {
     ["the same blank twice", "let f(k, k) = k\nthreading: 1 2" + REST, ["1:10 `k` is used twice"]],
     ["taking too much", "threading: take(1 2, 3)" + REST, ["1:22 there are only 2 steps to take from"]],
     ["a shift that does not fit", "threading: shift(1..5, 1, 4)" + REST, ["1:18 5 does not fit in a size of 4"]],
+    ["a run of runs", "threading: 1..4..2" + REST, ["1:16 a run has one start and one end"]],
+    ["curly quotes", "draft “Rosepath”\nthreading: 1 2" + REST, ["1:7 text needs straight double quotes"]],
+    ["single quotes", "draft 'Rosepath'\nthreading: 1 2" + REST, ["1:7 text needs straight double quotes"]],
+    ["a comma in a definition", "let a = 1, 2\nthreading: a 2" + REST, ["1:10 steps are separated by spaces, not commas"]],
+    ["a sum with nothing in a definition", "let rose = 1 +\nthreading: rose" + REST, ["1:14 `+` needs a step after it"]],
+    ["a colour that is not one", "colour a = red\nthreading: 1 2 warp: a" + REST, ["1:12 `a` needs a colour"]],
+    ["a reserved name for a blank", "let f(warp) = 1 warp\nthreading: f(2)" + REST, ["1:7 `warp` is a reserved word and cannot be a name"]],
+    ["a built-in name for a blank", "let f(point) = 1 point\nthreading: f(2)" + REST, ["1:7 `point` is a built-in function; choose another name"]],
+    ["a function that uses itself", "let f(k) = each(f, k)\nthreading: f(1)" + REST, ["1:17 `f` cannot use itself"]],
+    ["a function that uses a later name", "let f(k) = k z\nlet z = 3\nthreading: f(1) z" + REST, ["1:14 `z` is not defined"]],
+    ["a mistake in an unused function", "let f(k) = nope k\nthreading: 1 2" + REST, ["1:12 `nope` is not defined"]],
+    ["a yarn given a second meaning", "threading: 1 2 warp: rose\ncolour rose = #123456" + REST, ["2:8 `rose` has already been used as a yarn colour"]],
+    ["a built-in where a function is wanted", "threading: each(point, 1..4)" + REST, ["1:17 `each` needs a function made with `let`"]],
+    ["the second of two numbers together", "shafts 4\nthreading: 1+15 2" + REST, ["2:12 there is no shaft 15: this loom has 4"]],
+    ["a mistake in every use of a function", "shafts 4\nlet f(k) = 1+k\nthreading: f(9) f(10)" + REST, ["2:12 there is no shaft 9: this loom has 4", "2:12 there is no shaft 10: this loom has 4"]],
+    ["a satin move that is too big", "threading: satin(5, 7)" + REST, ["1:21 the move has to be less than the number of shafts, 5"]],
+    ["treadles with a lift plan", "threading: 1 2 treadles 4" + REST, ["1:25 `treadles` does nothing in a draft with a lift plan"]],
     ["a lone ratio", "threading: 2/2" + REST, ["1:13 `/` is only used for a twill's ratio"]],
     ["a ratio elsewhere", "threading: point(2/2)" + REST, ["1:18 a ratio only makes sense in a twill"]],
     ["a twill without one", "threading: twill(4)" + REST, ["1:18 `twill` needs a ratio"]],
@@ -215,16 +236,18 @@ describe("mistakes", () => {
   test("one run reports every mistake, and none twice", () => {
     const source = `
 let a = 1 2 nope
-threading: a a
+let b = (1 2
+threading: a b
 tieup: 1 +
 treadling: 1 (2
 warp: 3
 `;
     assert.deepEqual(complaints(source), [
       "2:13 `nope` is not defined",
-      "4:10 `+` needs a step after it",
-      "5:14 this bracket is never closed",
-      "6:7 `warp` needs colours, but this is a number",
+      "3:9 this bracket is never closed",
+      "5:10 `+` needs a step after it",
+      "6:14 this bracket is never closed",
+      "7:7 `warp` needs colours, but this is a number",
     ]);
   });
 
@@ -234,6 +257,7 @@ warp: 3
     assert.equal(helpFor("let rose = 1 2 threading: rsoe"), "did you mean `rose`?");
     assert.equal(helpFor("threading: 1 2 warp: indgo"), "did you mean `indigo`?");
     assert.equal(helpFor("threading: pont(1..4)"), "did you mean `point`?");
+    assert.equal(helpFor("threading: 1 2\nshaft 8"), "did you mean `shafts`?");
     assert.equal(helpFor("threading: 1 2 x3"), "write a repeat with *, as in (1 2) * 3");
     assert.equal(helpFor("threading: satin(8, 2)"), "moves that work on 8 shafts: 3, 5");
   });
@@ -286,9 +310,36 @@ describe("limits", () => {
   test("deep nesting is refused, not a crash", () => {
     assert.match(complaints(`threading: ${"(".repeat(5000)}1${")".repeat(5000)} liftplan: 1`)[0]!, /too many brackets/);
     const chain = Array.from({ length: 3000 }, (_, i) => `let f${i}(k) = ${i === 0 ? "k" : `f${i - 1}(k)`}`);
-    assert.match(complaints(`${chain.join("\n")}\nthreading: f2999(1)\nliftplan: 1`)[0]!, /too many functions/);
+    assert.match(complaints(`${chain.join("\n")}\nthreading: f2999(1)\nliftplan: 1`)[0]!, /too many levels deep/);
+    const each = Array.from({ length: 3000 }, (_, i) => `let f${i}(k) = ${i === 0 ? "k" : `each(f${i - 1}, k)`}`);
+    assert.match(complaints(`${each.join("\n")}\nthreading: f2999(1)\nliftplan: 1`)[0]!, /too many levels deep/);
+    assert.match(complaints(`threading: 1${" * 1".repeat(50000)}\nliftplan: 1`)[0]!, /too many repeats of repeats/);
     const plain = Array.from({ length: 3000 }, (_, i) => `let a${i} = ${i === 0 ? "1" : `a${i - 1}`}`);
     assert.equal(draftOf(`${plain.join("\n")}\nthreading: a2999\nliftplan: 1`).threading.length, 1);
+  });
+
+  // Each of these once took many seconds or gigabytes, and is only a line or two long.
+  const hostile: [string, string][] = [
+    ["wide steps joined many times", "threading: (take(satin(1024, 3), 1) * 100000) + 1 liftplan: 1"],
+    ["wide steps shifted many times", "threading: advance(take(satin(1024, 3), 1), 100000, 1, 1024) liftplan: 1"],
+    ["wide steps repeated", "threading: take(satin(1024, 3), 1) * 100000 liftplan: 1"],
+    ["wide tie-ups made and thrown away", "let f(k) = take(satin(1024, 3), 1) threading: each(f, 1 * 3000) liftplan: 1"],
+    ["long sequences read and thrown away", "let a = 1 * 100000 let f(k) = take(point(a), 1) threading: each(f, a) liftplan: 1"],
+    ["wide picks", "threading: 1 2 tieup: satin(1024, 3) treadling: take(satin(1024, 3), 1) * 100000"],
+    ["different wide picks", "threading: 1 2 tieup: satin(1024, 3) treadling: satin(1024, 3)"],
+    ["a wide lift plan", "threading: 1 2 liftplan: take(satin(1024, 3), 1) * 100000"],
+  ];
+  for (const [name, source] of hostile) {
+    test(name, () => {
+      within(4000, () => {
+        const { draft } = compile(source);
+        if (draft) check(draft);
+      });
+    });
+  }
+
+  test("a count can come through a blank", () => {
+    assert.equal(draftOf("let f(n) = 1 * n threading: f(2000) liftplan: 1").threading.length, 2000);
   });
 
   test("a repeat too big to check is refused", () => {
@@ -302,9 +353,10 @@ describe("limits", () => {
   });
 
   test("numbers have a ceiling", () => {
-    assert.match(complaints("threading: 1025 liftplan: 1")[0]!, /1025 is too high/);
+    assert.match(complaints("threading: 1025 liftplan: 1")[0]!, /shaft 1025 is too high/);
     assert.match(complaints("threading: 99999999999 liftplan: 1")[0]!, /too big/);
     assert.match(complaints("threading: 1 * 99999999 liftplan: 1")[0]!, /from 1 to 100,000/);
+    assert.match(complaints("threading: 1 tieup: 1 * 2000 treadling: 1")[0]!, /2000 treadles, but the most is 1024/);
     assert.match(complaints("shafts 0 threading: 1 liftplan: 1")[0]!, /`shafts` can be from 1 to 1,024/);
     assert.match(complaints("threading: shift(1, 1, 5000) liftplan: 1")[0]!, /the most is 1024/);
   });
@@ -336,7 +388,7 @@ describe("the compiler on nonsense", () => {
       const at = random.int(0, good.length - 1);
       const source = good.slice(0, at) + random.pick(["", " ", "(", ")", "0", "9", "*", '"', "\n", "x"]) + good.slice(at + 1);
       const { draft, diagnostics } = compile(source);
-      assert.ok(draft || diagnostics.length > 0);
+      assert.ok(draft || diagnostics.some((d) => d.severity === "error"), source);
     });
   });
 });
@@ -352,6 +404,17 @@ describe("weaving facts", () => {
       const smaller = satinMoves(Number(shafts)).filter((move) => move <= Number(shafts) / 2);
       assert.deepEqual(smaller, moves, `${shafts} shafts`);
     }
+  });
+
+  test("a twill is called by the ratio it was written with", () => {
+    forRandomCases(200, (random) => {
+      const pairs = random.list(random.int(1, 3), () => [random.int(1, 4), random.int(1, 4)]);
+      const turns = pairs.map((_, i) => [...pairs.slice(i), ...pairs.slice(0, i)].flat().join("/"));
+      const shafts = pairs.flat().reduce((a, b) => a + b);
+      const { structure, repeat } = check(draftOf(`threading: 1..${shafts} tieup: twill(${turns[0]}) treadling: 1..${shafts}`));
+      if (repeat.ends < shafts || shafts === 2) return; // Such as 1/1/1/1, which is really 1/1.
+      assert.ok(turns.some((turn) => structure === `${turn} twill`), `${turns[0]} is called ${structure}`);
+    });
   });
 
   test("a satin's crossings never touch", () => {

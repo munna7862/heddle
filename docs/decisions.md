@@ -3,8 +3,8 @@
 Why things are the way they are. Newest last.
 
 **1. The language has no loops, conditions or arithmetic.** Every value is a
-finite sequence, and names must be defined before they are used, so every
-program ends and nothing can recurse. Weaving needs repeats, reflections and
+finite sequence, and names must be defined before they are used, even inside a
+function, so every program ends and nothing can recurse. Weaving needs repeats, reflections and
 block substitution, and those are built in. A general-purpose language would
 express more and guarantee less.
 
@@ -28,8 +28,9 @@ Errors in a 400-thread draft are useless otherwise.
 a billion threads. Sizes are checked before anything is allocated.
 
 **7. A draft is a repeat unless it says otherwise.** Checks treat the threading
-and treadling as tiling the cloth. If `ends` or `picks` asks for one repeat or
-less, there is no next repeat and nothing wraps in that direction.
+and treadling as tiling the cloth. If `ends` or `picks` asks for less than two
+repeats, the checks look at exactly that cloth, because a float cannot run on into
+a repeat that is not there.
 
 **8. Layers come from a graph, not from row sums.** The published row-sum test is
 shorter but only answers yes or no. See `design.md`.

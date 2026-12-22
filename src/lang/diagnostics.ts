@@ -19,9 +19,11 @@ export interface Position {
   readonly column: number;
 }
 
+const LINE_BREAK = /\r\n|\r|\n/;
+
 /** Finds the line and column of an offset. */
 export function positionAt(source: string, offset: number): Position {
-  const before = source.slice(0, offset).split("\n");
+  const before = source.slice(0, offset).split(LINE_BREAK);
   return { line: before.length, column: before.at(-1)!.length + 1 };
 }
 
@@ -42,7 +44,7 @@ export function formatDiagnostic(diagnostic: Diagnostic, source: string, fileNam
   let indent = " ";
   if (span) {
     const { line, column } = positionAt(source, span.start);
-    const text = source.split("\n")[line - 1]!.replace(/\r$/, "");
+    const text = source.split(LINE_BREAK)[line - 1]!;
     const number = String(line);
     indent = " ".repeat(number.length);
     // A span can run over several lines, but only its first line is shown.

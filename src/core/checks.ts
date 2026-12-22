@@ -1,9 +1,9 @@
-import type { Draft, NumberSet } from "./draft.ts";
+import { pickRepeat, type Draft, type NumberSet } from "./draft.ts";
 import { findFloats, type Float } from "./floats.ts";
 import type { Grid } from "./grid.ts";
 import { findLayers, type Layer } from "./layers.ts";
 import { nameStructure, smallestRepeat, tabbyShafts } from "./structure.ts";
-import { structureOf, type Tiling } from "./weave.ts";
+import { structureOf, weave, type Tiling } from "./weave.ts";
 
 /** Something about the cloth that will disappoint the weaver. */
 export interface Problem {
@@ -42,15 +42,16 @@ export function check(draft: Draft): Report {
   const layers = findLayers(grid);
   const floats = surveyFloats(grid, tiling, draft.maxFloat ?? Infinity);
   const repeat = smallestRepeat(grid, tiling);
+  const hasWholeRepeat = (draft.ends ?? Infinity) >= draft.threading.length && (draft.picks ?? Infinity) >= pickRepeat(draft);
   return {
     layers,
     holdsTogether: layers.length === 1,
     longest: floats.longest,
-    structure: tiling.acrossEnds && tiling.acrossPicks ? nameStructure(repeat) : undefined,
+    structure: hasWholeRepeat ? nameStructure(smallestRepeat(weave(draft))) : undefined,
     repeat: { ends: repeat.ends, picks: repeat.picks },
     warpShare: warpShare(grid),
-    tabby: tabbyShafts(draft, tiling),
-    problems: [...layerProblems(layers), ...floatProblems(floats, draft.maxFloat)],
+    tabby: tabbyShafts(draft),
+    problems: [...layerProblems(layers, grid), ...floatProblems(floats, draft.maxFloat)],
   };
 }
 
@@ -67,7 +68,7 @@ interface FloatSurvey {
 function surveyFloats(grid: Grid, tiling: Tiling, limit: number): FloatSurvey {
   const survey: FloatSurvey = { longest: {}, tooLong: { end: 0, pick: 0 } };
   for (const float of findFloats(grid, tiling)) {
-    if (float.length === Infinity) continue;
+    if (float.length >= (float.thread === "end" ? grid.picks : grid.ends)) continue;
     const place = `${float.thread}${float.side === "face" ? "Face" : "Back"}` as const;
     if (float.length > (survey.longest[place]?.length ?? 0)) survey.longest[place] = float;
     if (float.length > limit) survey.tooLong[float.thread]++;
@@ -85,27 +86,33 @@ function warpShare(grid: Grid): number {
  * A layer of one thread is a loose thread, and is better described that way than
  * as a cloth of its own.
  */
-function layerProblems(layers: readonly Layer[]): Problem[] {
+function layerProblems(layers: readonly Layer[], grid: Grid): Problem[] {
   if (layers.length === 1) return [];
   const problems: Problem[] = [];
   const isLoose = (layer: Layer): boolean => layer.ends.length + layer.picks.length === 1;
-  const looseEnds = layers.filter(isLoose).flatMap((layer) => layer.ends);
-  const loosePicks = layers.filter(isLoose).flatMap((layer) => layer.picks);
   const cloths = layers.filter((layer) => !isLoose(layer));
 
-  if (looseEnds.length > 0) {
-    problems.push({
-      kind: "loose",
-      message: `${threads("end", looseEnds)} ${are(looseEnds)} never caught by the weft`,
-      help: "each end has to go over some picks and under others",
-    });
-  }
-  if (loosePicks.length > 0) {
-    problems.push({
-      kind: "loose",
-      message: `${threads("pick", loosePicks)} ${are(loosePicks)} never caught by the warp`,
-      help: "each pick has to go over some ends and under others",
-    });
+  for (const kind of ["end", "pick"] as const) {
+    const loose = layers.filter(isLoose).flatMap((layer) => (kind === "end" ? layer.ends : layer.picks));
+    const key = (thread: number): string => (kind === "end" ? grid.columnKey(thread - 1) : grid.rowKey(thread - 1));
+    const isCaught = (thread: number): boolean => key(thread).includes("#") && key(thread).includes(".");
+    const other = kind === "end" ? "weft" : "warp";
+    const uncaught = loose.filter((thread) => !isCaught(thread)).sort((a, b) => a - b);
+    const between = loose.filter(isCaught).sort((a, b) => a - b);
+    if (uncaught.length > 0) {
+      problems.push({
+        kind: "loose",
+        message: `${threads(kind, uncaught)} ${are(uncaught)} never caught by the ${other}`,
+        help: `each ${kind} has to go over some ${kind === "end" ? "picks" : "ends"} and under others`,
+      });
+    }
+    if (between.length > 0) {
+      problems.push({
+        kind: "loose",
+        message: `${threads(kind, between)} ${are(between)} not woven in, and can be pulled out`,
+        help: `it only lies between other threads, over some and under the rest; let one of them cross it the other way`,
+      });
+    }
   }
   if (cloths.length > 1) {
     const parts = cloths.map(

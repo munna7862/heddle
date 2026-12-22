@@ -3,8 +3,29 @@ import { STATEMENT_WORDS, tokenize, type Mark, type StatementWord, type Token } 
 import { closest } from "./suggest.ts";
 import type { Argument, Expression, Parameter, Statement } from "./syntax.ts";
 
-/** Brackets inside brackets beyond this are a mistake, and would overflow the call stack. */
+/** Brackets inside brackets, or repeats of repeats, beyond this would overflow the call stack. */
 const MAX_DEPTH = 100;
+
+/** What has to follow a word for it to start a statement, when looking for a place to carry on. */
+const FOLLOWED_BY: Record<StatementWord, Token["kind"] | ":"> = {
+  draft: "string",
+  note: "string",
+  shafts: "number",
+  treadles: "number",
+  ends: "number",
+  picks: "number",
+  maxfloat: "number",
+  shed: "name",
+  colour: "name",
+  color: "name",
+  let: "name",
+  threading: ":",
+  tieup: ":",
+  treadling: ":",
+  liftplan: ":",
+  warp: ":",
+  weft: ":",
+};
 
 /**
  * Reads source text into statements.
@@ -22,6 +43,8 @@ export function parse(source: string): { statements: Statement[]; diagnostics: D
     } catch (error) {
       if (!(error instanceof SourceError)) throw error;
       diagnostics.push(error.diagnostic);
+      const { broken } = parser;
+      if (broken) statements.push({ kind: "broken", ...broken });
       parser.skipToStatement();
     }
   }
@@ -32,7 +55,10 @@ export function parse(source: string): { statements: Statement[]; diagnostics: D
 class Parser {
   readonly #tokens: readonly Token[];
   #at = 0;
-  #statementStart = 0;
+  /** Where to start looking for the next statement if this one cannot be read. */
+  #resumeAt = 0;
+  /** The name that the statement being read defines, if it does. */
+  broken: Parameter | undefined;
   #depth = 0;
 
   constructor(tokens: readonly Token[]) {
@@ -44,8 +70,9 @@ class Parser {
   }
 
   statement(): Statement {
-    this.#statementStart = this.#at;
+    this.#resumeAt = this.#at + 1;
     this.#depth = 0;
+    this.broken = undefined;
     const token = this.#take();
     if (token.kind !== "statement") throw this.#notAStatement(token);
     const { span, word } = token;
@@ -60,7 +87,7 @@ class Parser {
       case "maxfloat": {
         const number = this.#take();
         if (number.kind !== "number") {
-          throw new SourceError(`\`${word}\` needs a number`, number.span, `for example: ${word} 8`);
+          throw new SourceError(`\`${word}\` needs a number`, span, `for example: ${word} 8`);
         }
         this.#nothingMore(word);
         return { kind: "number", word, value: number.value, valueSpan: number.span, span };
@@ -75,8 +102,9 @@ class Parser {
       }
       case "colour":
       case "color": {
-        const { name, span: nameSpan } = this.#newName(word);
+        const { name, span: nameSpan } = this.#definedName(word);
         this.#expect("=", `\`${name}\``, `for example: ${word} ${name} = #a4472c`);
+        this.#resumeAt = this.#at;
         const value = this.#take();
         if (value.kind !== "colour") {
           throw new SourceError(`\`${name}\` needs a colour`, value.span, `for example: ${word} ${name} = #a4472c`);
@@ -85,9 +113,10 @@ class Parser {
         return { kind: "colour", name, colour: value.colour, span: nameSpan };
       }
       case "let": {
-        const { name, span: nameSpan } = this.#newName(word);
+        const { name, span: nameSpan } = this.#definedName(word);
         const parameters = this.#isSymbol("(") ? this.#parameters() : undefined;
         this.#expect("=", `\`${name}\``, `for example: let ${name} = 1 2 3 4`);
+        this.#resumeAt = this.#at;
         const body = this.#sequence(`\`let ${name}\``, nameSpan);
         return { kind: "let", name, body, span: nameSpan, ...(parameters ? { parameters } : {}) };
       }
@@ -104,8 +133,8 @@ class Parser {
 
   /** Moves past a statement that could not be read, to the start of the next one. */
   skipToStatement(): void {
-    this.#at = this.#statementStart + 1;
-    while (!this.atEnd && !this.#startsStatement()) this.#at++;
+    this.#at = this.#resumeAt;
+    while (!this.atEnd && !this.#carriesOn()) this.#at++;
   }
 
   // Statements
@@ -152,6 +181,11 @@ class Parser {
     throw new SourceError(`\`${word}\` takes only one value`, next.span);
   }
 
+  #definedName(word: string): Parameter {
+    this.broken = this.#newName(word);
+    return this.broken;
+  }
+
   #newName(word: string): Parameter {
     const token = this.#take();
     if (token.kind === "statement") {
@@ -184,20 +218,21 @@ class Parser {
     const parts: Expression[] = [];
     while (this.#startsStep()) parts.push(this.#repeat());
     const next = this.#peek();
-    if (parts.length === 0) {
-      throw new SourceError(`${where} needs at least one step`, owner);
-    }
-    this.#checkAfterSequence(next);
+    this.#checkAfterSequence(next, parts.length > 0);
+    if (parts.length === 0) throw new SourceError(`${where} needs at least one step`, owner);
     if (parts.length === 1) return parts[0]!;
     return { kind: "sequence", parts, span: { start: parts[0]!.span.start, end: parts.at(-1)!.span.end } };
   }
 
   /** Catches the common slips that end a sequence early. */
-  #checkAfterSequence(next: Token): void {
+  #checkAfterSequence(next: Token, hasSteps: boolean): void {
     if (next.kind === "string") throw new SourceError("text does not belong in a sequence", next.span);
     if (next.kind !== "symbol") return;
     if (next.symbol === "," && this.#depth === 0) {
       throw new SourceError("steps are separated by spaces, not commas", next.span);
+    }
+    if (next.symbol === ".." && hasSteps) {
+      throw new SourceError("a run has one start and one end", next.span, "for example: 1..4");
     }
     if (next.symbol === "/") {
       throw new SourceError("`/` is only used for a twill's ratio", next.span, "for example: twill(2/2)");
@@ -213,8 +248,9 @@ class Parser {
 
   #repeat(): Expression {
     let body = this.#together();
-    while (this.#isSymbol("*")) {
+    for (let depth = 1; this.#isSymbol("*"); depth++) {
       const star = this.#take();
+      if (depth > MAX_DEPTH) throw new SourceError("there are too many repeats of repeats here", star.span);
       const times = this.#operand();
       if (!times) {
         throw new SourceError("`*` needs a number of times after it", star.span, "for example: (1 2) * 3");
@@ -240,18 +276,16 @@ class Parser {
     if (!this.#isSymbol("..")) return from;
     const dots = this.#take();
     const to = this.#operand();
-    if (!to || (from.kind !== "number" && from.kind !== "name")) {
+    if (!to || !["number", "name", "call"].includes(from.kind)) {
       throw new SourceError("`..` needs a number on each side", dots.span, "for example: 1..4");
     }
     return { kind: "range", from, to, span: { start: from.span.start, end: to.span.end } };
   }
 
-  /** A number, or a name that stands for one. */
+  /** A number, or a name or function that stands for one. */
   #operand(): Expression | undefined {
-    const token = this.#peek();
-    if (token.kind === "number") return { kind: "number", value: token.value, span: this.#take().span };
-    if (token.kind === "name") return { kind: "name", name: token.name, span: this.#take().span };
-    return undefined;
+    const { kind } = this.#peek();
+    return kind === "number" || kind === "name" ? this.#single() : undefined;
   }
 
   #single(): Expression {
@@ -286,18 +320,14 @@ class Parser {
   #argument(name: string): Argument {
     const first = this.#peek();
     const slash = this.#tokens[this.#at + 1];
-    if (first.kind !== "number" || slash?.kind !== "symbol" || slash.symbol !== "/") {
-      return this.#sequence(`\`${name}\``, first.span);
-    }
-    const parts: number[] = [];
-    let end = first.span.end;
+    if (slash?.kind !== "symbol" || slash.symbol !== "/") return this.#sequence(`\`${name}\``, first.span);
+    const parts: Expression[] = [];
     do {
-      const part = this.#take();
-      if (part.kind !== "number") throw new SourceError("a ratio is made of numbers", part.span, "for example: 2/2");
-      parts.push(part.value);
-      end = part.span.end;
+      const part = this.#operand();
+      if (!part) throw new SourceError("a ratio is made of numbers", this.#peek().span, "for example: 2/2");
+      parts.push(part);
     } while (this.#takeIf("/"));
-    return { kind: "ratio", parts, span: { start: first.span.start, end } };
+    return { kind: "ratio", parts, span: { start: first.span.start, end: parts.at(-1)!.span.end } };
   }
 
   #nested(open: Span, read: () => Expression): Expression {
@@ -344,17 +374,25 @@ class Parser {
     throw new SourceError(`${after} needs \`${symbol}\` after it`, this.#peek().span, help);
   }
 
-  /**
-   * Whether a statement starts here. A name before `:` or `=` counts, since it is
-   * a misspelt statement. A reserved word before `=` does not, since it is a bad
-   * choice of name in the middle of a `let` or `colour`.
-   */
+  /** Whether a statement starts here. A name before `:` or `=` counts, since it is a misspelt one. */
   #startsStatement(): boolean {
     const token = this.#peek();
+    if (token.kind === "statement") return true;
     const next = this.#tokens[this.#at + 1];
-    const before = next?.kind === "symbol" ? next.symbol : undefined;
-    if (token.kind === "statement") return before !== "=";
-    return token.kind === "name" && (before === ":" || before === "=");
+    return token.kind === "name" && next?.kind === "symbol" && (next.symbol === ":" || next.symbol === "=");
+  }
+
+  /**
+   * Whether this is a good place to carry on after a mistake. This is stricter
+   * than `#startsStatement`: a reserved word may be part of the mistake, such as
+   * a bad name for a blank, so it also has to be followed by the right thing.
+   */
+  #carriesOn(): boolean {
+    const token = this.#peek();
+    if (token.kind !== "statement") return this.#startsStatement();
+    const next = this.#tokens[this.#at + 1]!;
+    const wanted = FOLLOWED_BY[token.word];
+    return next.kind === wanted || (next.kind === "symbol" && next.symbol === wanted);
   }
 
   #startsStep(): boolean {

@@ -1,8 +1,9 @@
-import { DEFAULT_WARP, DEFAULT_WEFT, type Draft, type NumberSet } from "../core/draft.ts";
+import { DEFAULT_WARP, DEFAULT_WEFT, numberSet, type Draft, type NumberSet } from "../core/draft.ts";
 import { lcm } from "../core/math.ts";
 import { BUILTINS, type Call } from "./builtins.ts";
 import { YARN_COLOURS } from "./colours.ts";
 import { SourceError, type Diagnostic, type Span } from "./diagnostics.ts";
+import { STATEMENT_WORDS } from "./lexer.ts";
 import { parse } from "./parser.ts";
 import { closest } from "./suggest.ts";
 import type { Argument, Expression, NumberWord, Parameter, SequenceWord, Statement } from "./syntax.ts";
@@ -22,8 +23,11 @@ import {
 /** The most crossings in one repeat. More than this and the checks would take minutes. */
 export const MAX_CROSSINGS = 4_000_000;
 
+/** The most shaft movements to look up in working out the lifts of one repeat. */
+const MAX_MOVEMENTS = 20_000_000;
+
 /** Expressions inside expressions, calls included, beyond this would overflow the call stack. */
-const MAX_DEPTH = 1000;
+const MAX_DEPTH = 400;
 
 export interface Compilation {
   /** The draft, if there were no errors. */
@@ -50,7 +54,13 @@ interface Definition {
   used: boolean;
   /** What the name stands for. Left out if its definition had an error. */
   readonly value?: Value;
-  readonly lambda?: { readonly parameters: readonly Parameter[]; readonly body: Expression };
+  readonly lambda?: Lambda;
+}
+
+/** A sequence with blanks to fill in. */
+interface Lambda {
+  readonly parameters: readonly Parameter[];
+  readonly body: Expression;
 }
 
 /** The blanks of a function and what fills them. */
@@ -60,11 +70,14 @@ const NO_BLANKS: Blanks = new Map();
 
 class Compiler {
   readonly diagnostics: Diagnostic[] = [];
+  readonly #reported = new Set<string>();
   readonly #definitions = new Map<string, Definition>();
   readonly #numbers = new Map<NumberWord, { value: number; span: Span }>();
   /** Present but undefined when the statement was there and had an error. */
   readonly #sequences = new Map<SequenceWord, { value: Value | undefined; span: Span; bodySpan: Span }>();
-  readonly #seen = new Map<string, Span>();
+  readonly #seen = new Set<string>();
+  /** Yarn colours used so far. Defining one afterwards would give the name two meanings. */
+  readonly #usedYarns = new Set<string>();
   readonly #notes: string[] = [];
   #title = "";
   #shed: Draft["shed"] = "rising";
@@ -82,14 +95,27 @@ class Compiler {
       return run();
     } catch (error) {
       if (!(error instanceof SourceError)) throw error;
-      if (!(error instanceof AlreadyReported)) this.diagnostics.push(error.diagnostic);
+      if (!(error instanceof AlreadyReported)) this.#report(error.diagnostic);
       this.#depth = depth;
       return undefined;
     }
   }
 
-  #warn(message: string, span: Span, help?: string): void {
-    this.diagnostics.push({ severity: "warning", message, span, ...(help === undefined ? {} : { help }) });
+  /** Adds a diagnostic, unless the same thing has been said about the same place. */
+  #report(diagnostic: Diagnostic): void {
+    const { message, span } = diagnostic;
+    const key = `${span?.start}-${span?.end} ${message}`;
+    if (!this.#reported.has(key)) this.diagnostics.push(diagnostic);
+    this.#reported.add(key);
+  }
+
+  /** Reports an error without stopping. Without a span, it is about something missing. */
+  #error(message: string, span: Span | undefined, help?: string): void {
+    this.#report({ severity: "error", message, ...(span ? { span } : {}), ...(help === undefined ? {} : { help }) });
+  }
+
+  #warn(message: string, span: Span): void {
+    this.#report({ severity: "warning", message, span });
   }
 
   // Statements
@@ -126,7 +152,8 @@ class Compiler {
       case "let": {
         const { name, span, parameters, body } = statement;
         if (parameters) {
-          this.#define(name, span, { lambda: { parameters, body } });
+          const lambda = { parameters, body };
+          this.#define(name, span, this.#attempt(() => this.#checkFunction(name, lambda)) ? { lambda } : {});
         } else {
           // Define the name even if its value has an error, so that using it is not a second one.
           const value = this.#attempt(() => this.#evaluate(body, NO_BLANKS));
@@ -138,7 +165,10 @@ class Compiler {
         this.#once(statement.word, statement.span);
         const value = this.#attempt(() => this.#evaluate(statement.body, NO_BLANKS));
         this.#sequences.set(statement.word, { value, span: statement.span, bodySpan: statement.body.span });
+        return;
       }
+      case "broken":
+        if (!this.#definitions.has(statement.name)) this.#define(statement.name, statement.span, {});
     }
   }
 
@@ -147,20 +177,74 @@ class Compiler {
       const help = word === "draft" ? "a file describes one draft" : "remove one of them";
       throw new SourceError(`\`${word}\` is given twice`, span, help);
     }
-    this.#seen.set(word, span);
+    this.#seen.add(word);
   }
 
   #define(name: string, span: Span, what: Pick<Definition, "value" | "lambda">): void {
     if (BUILTINS.has(name)) throw new SourceError(`\`${name}\` is a built-in function; choose another name`, span);
     if (this.#definitions.has(name)) throw new SourceError(`\`${name}\` is already defined`, span);
+    if (this.#usedYarns.has(name)) {
+      throw new SourceError(
+        `\`${name}\` has already been used as a yarn colour`,
+        span,
+        "define it before the first place it is used, or choose another name",
+      );
+    }
     this.#definitions.set(name, { span, used: false, ...what });
+  }
+
+  /**
+   * Looks up every name in a function's body when the function is defined.
+   *
+   * Without this, a name could be defined after the function that uses it, and
+   * from there a function could use itself and never end.
+   */
+  #checkFunction(self: string, { parameters, body }: Lambda): true {
+    const blanks = new Set(parameters.map((p) => p.name));
+    for (const { name, span } of parameters) {
+      if (BUILTINS.has(name)) throw new SourceError(`\`${name}\` is a built-in function; choose another name`, span);
+    }
+    const checkName = (name: string, span: Span): void => {
+      if (name === self && !blanks.has(name)) {
+        throw new SourceError(`\`${name}\` cannot use itself`, span, "a function can only use names defined before it");
+      }
+      if (blanks.has(name) || BUILTINS.has(name)) return;
+      const definition = this.#definitions.get(name);
+      if (definition) definition.used = true;
+      else if (YARN_COLOURS.has(name)) this.#usedYarns.add(name);
+      else throw this.#unknown(name, span, blanks);
+    };
+    const visit = (part: Argument): void => {
+      switch (part.kind) {
+        case "number":
+        case "colour":
+          return;
+        case "name":
+          return checkName(part.name, part.span);
+        case "range":
+          visit(part.from);
+          return visit(part.to);
+        case "repeat":
+          visit(part.body);
+          return visit(part.times);
+        case "together":
+        case "sequence":
+        case "ratio":
+          return part.parts.forEach(visit);
+        case "call":
+          checkName(part.name, part.nameSpan);
+          return part.values.forEach(visit);
+      }
+    };
+    visit(body);
+    return true;
   }
 
   // Expressions
 
   #evaluate(expression: Expression, blanks: Blanks): Value {
     this.#spend(1, expression.span);
-    if (++this.#depth > MAX_DEPTH) throw new SourceError("too many functions call each other here", expression.span);
+    if (++this.#depth > MAX_DEPTH) throw new SourceError("this goes too many levels deep", expression.span);
     const value = this.#expand(expression, blanks);
     this.#depth--;
     return value;
@@ -169,8 +253,8 @@ class Compiler {
   #expand(expression: Expression, blanks: Blanks): Value {
     switch (expression.kind) {
       case "number": {
+        // Whether a number is a shaft, a treadle or a count is only known once it is used.
         const { value, span } = expression;
-        if (value > MAX_NUMBER) throw new SourceError(`${value} is too high; the most is ${MAX_NUMBER}`, span);
         return { kind: "numbers", steps: [{ value: value === 0 ? [] : [value], span }] };
       }
       case "colour":
@@ -191,7 +275,7 @@ class Compiler {
           .map((part) => this.#numbersFrom(part, blanks))
           .reduce((a, b) => this.#merge(a, b, expression.span));
       case "repeat": {
-        const times = this.#oneNumber(expression.times, blanks, MAX_STEPS);
+        const times = this.#oneNumber(expression.times, blanks);
         const body = this.#evaluate(expression.body, blanks);
         this.#reserve(body.steps.length * times, expression.span);
         return withSteps(body, Array.from({ length: times }, () => body.steps as readonly Step<never>[]).flat());
@@ -221,19 +305,23 @@ class Compiler {
       return definition.value;
     }
     const yarn = YARN_COLOURS.get(name);
-    if (yarn) return { kind: "colours", steps: [{ value: yarn, span }] };
+    if (yarn) {
+      this.#usedYarns.add(name);
+      return { kind: "colours", steps: [{ value: yarn, span }] };
+    }
     const builtin = BUILTINS.get(name);
     if (builtin) {
       throw new SourceError(`\`${name}\` is a function and needs brackets`, span, `write it as ${builtin.usage}`);
     }
-    throw this.#unknown(name, span, [...blanks.keys(), ...this.#definitions.keys(), ...YARN_COLOURS.keys()]);
+    throw this.#unknown(name, span, blanks.keys());
   }
 
-  #unknown(name: string, span: Span, candidates: Iterable<string>): SourceError {
+  #unknown(name: string, span: Span, blanks: Iterable<string>): SourceError {
     if (/^x\d*$/i.test(name)) {
       return new SourceError(`\`${name}\` is not defined`, span, "write a repeat with *, as in (1 2) * 3");
     }
-    const guess = closest(name, candidates);
+    const known = [...blanks, ...this.#definitions.keys(), ...YARN_COLOURS.keys(), ...BUILTINS.keys(), ...STATEMENT_WORDS];
+    const guess = closest(name, known);
     const help = guess ? `did you mean \`${guess}\`?` : `names have to be defined first, as in: let ${name} = 1 2 3 4`;
     return new SourceError(`\`${name}\` is not defined`, span, help);
   }
@@ -243,21 +331,18 @@ class Compiler {
   }
 
   /** The value of an expression that has to be one plain number, such as a count. */
-  #oneNumber(expression: Expression, blanks: Blanks, most: number = MAX_NUMBER): number {
-    // Counts can be far higher than shaft numbers, so they do not go through the usual check.
-    if (expression.kind === "number") {
-      if (expression.value < 1 || expression.value > most) {
-        throw new SourceError(`this number can be from 1 to ${most.toLocaleString("en-US")}`, expression.span);
-      }
-      return expression.value;
-    }
+  #oneNumber(expression: Expression, blanks: Blanks): number {
     const { steps } = this.#numbersFrom(expression, blanks);
     const only = steps[0]!.value;
-    if (steps.length !== 1 || only.length !== 1) {
-      const what = steps.length > 1 ? describeSteps(steps.length) : only.length === 0 ? "0" : "several numbers at once";
+    if (steps.length !== 1 || only.length > 1) {
+      const what = steps.length > 1 ? describeSteps(steps.length) : "several numbers at once";
       throw new SourceError(`this has to be one number, but it is ${what}`, expression.span);
     }
-    return only[0]!;
+    const number = only[0] ?? 0;
+    if (number < 1 || number > MAX_STEPS) {
+      throw new SourceError(`this number can be from 1 to ${MAX_STEPS.toLocaleString("en-US")}`, expression.span);
+    }
+    return number;
   }
 
   #merge(a: Numbers, b: Numbers, span: Span): Numbers {
@@ -270,12 +355,13 @@ class Compiler {
         "both sides need the same number of steps, or one of them just one",
       );
     }
-    this.#spend(length, span);
-    const steps = Array.from({ length }, (_, i) => {
-      const left = a.steps[a.steps.length === 1 ? 0 : i]!;
-      const right = b.steps[b.steps.length === 1 ? 0 : i]!;
-      return { value: [...new Set([...left.value, ...right.value])].sort((x, y) => x - y), span: left.span };
-    });
+    const steps: Step<NumberSet>[] = [];
+    for (let i = 0; i < length; i++) {
+      const left = a.steps[a.steps.length === 1 ? 0 : i]!.value;
+      const right = b.steps[b.steps.length === 1 ? 0 : i]!.value;
+      this.#spend(1 + left.length + right.length, span);
+      steps.push({ value: numberSet([...left, ...right]), span });
+    }
     return { kind: "numbers", steps };
   }
 
@@ -303,23 +389,29 @@ class Compiler {
       );
     }
     const at = (index: number): Argument => values[index]!;
+    const value = (index: number): Value => {
+      const result = this.#argument(at(index), blanks);
+      // A named sequence is free to look up, but the function is about to go through it.
+      this.#spend(result.steps.length, span);
+      return result;
+    };
     const call: Call = {
       span,
       count: values.length,
       spanOf: (index) => at(index).span,
-      value: (index) => this.#argument(at(index), blanks),
-      numbers: (index) => requireNumbers(this.#argument(at(index), blanks), at(index).span),
+      value,
+      numbers: (index) => requireNumbers(value(index), at(index).span),
       number: (index) => {
         const argument = at(index);
         if (argument.kind === "ratio") throw misplacedRatio(argument.span);
-        return this.#oneNumber(argument, blanks, MAX_STEPS);
+        return this.#oneNumber(argument, blanks);
       },
       ratio: (index) => {
         const argument = at(index);
         if (argument.kind !== "ratio") {
           throw new SourceError(`\`${name}\` needs a ratio`, argument.span, "for example: twill(2/2)");
         }
-        return argument.parts;
+        return argument.parts.map((part) => this.#oneNumber(part, blanks));
       },
       applyEach: (index, steps) => {
         const argument = at(index);
@@ -343,15 +435,18 @@ class Compiler {
         }
         return join(results, results.map(() => argument.span));
       },
-      reserve: (steps) => this.#reserve(steps, span),
+      reserve: (steps, numbers = 1) => {
+        this.#checkLength(steps, span);
+        this.#spend(steps * numbers, span);
+      },
     };
     const result = builtin.run(call);
-    this.#reserve(result.steps.length, span);
+    this.#checkLength(result.steps.length, span);
     return result;
   }
 
   /** Finds a function defined with `let`. */
-  #lambda(name: string, span: Span, blanks: Blanks): NonNullable<Definition["lambda"]> {
+  #lambda(name: string, span: Span, blanks: Blanks): Lambda {
     const definition = blanks.has(name) ? undefined : this.#definitions.get(name);
     if (definition) definition.used = true;
     if (definition?.lambda) return definition.lambda;
@@ -363,11 +458,13 @@ class Compiler {
         `to put things side by side, leave a space: ${name} (…)`,
       );
     }
-    const functions = [...this.#definitions].flatMap(([key, d]) => (d.lambda ? [key] : []));
-    throw this.#unknown(name, span, [...functions, ...BUILTINS.keys()]);
+    if (BUILTINS.has(name)) {
+      throw new SourceError("`each` needs a function made with `let`", span, "for example: let unit(k) = 1 k 2 k");
+    }
+    throw this.#unknown(name, span, blanks.keys());
   }
 
-  #apply(lambda: NonNullable<Definition["lambda"]>, values: readonly Value[]): Value {
+  #apply(lambda: Lambda, values: readonly Value[]): Value {
     return this.#evaluate(lambda.body, new Map(lambda.parameters.map((p, i) => [p.name, values[i]!])));
   }
 
@@ -414,6 +511,8 @@ class Compiler {
     const moving = tieup ?? plan;
     if (threading && moving) this.#checkShafts(threading, moving);
     if (tieup && treadling) this.#checkTreadles(tieup, treadling);
+    const idleTreadles = plan && this.#numbers.get("treadles");
+    if (idleTreadles) this.#warn("`treadles` does nothing in a draft with a lift plan", idleTreadles.span);
     this.#checkUnused();
     if (!threading || (!plan && (!tieup || !treadling)) || this.#hasErrors()) return undefined;
 
@@ -450,9 +549,7 @@ class Compiler {
     if (!found?.value) return undefined;
     if (found.value.kind === "numbers") return found.value;
     const what = word === "treadling" ? "treadle" : "shaft";
-    this.#attempt(() => {
-      throw new SourceError(`\`${word}\` needs ${what} numbers, but this is a colour`, found.bodySpan);
-    });
+    this.#error(`\`${word}\` needs ${what} numbers, but this is a colour`, found.bodySpan);
     return undefined;
   }
 
@@ -460,20 +557,16 @@ class Compiler {
     const found = this.#sequences.get(word);
     if (!found?.value) return undefined;
     if (found.value.kind === "colours") return found.value;
-    this.#attempt(() => {
-      throw new SourceError(
-        `\`${word}\` needs colours, but this is a number`,
-        found.bodySpan,
-        `for example: ${word}: indigo * 4 cream * 2`,
-      );
-    });
+    this.#error(
+      `\`${word}\` needs colours, but this is a number`,
+      found.bodySpan,
+      `for example: ${word}: indigo * 4 cream * 2`,
+    );
     return undefined;
   }
 
   #checkNothingMissing(): void {
-    const missing = (message: string, help: string): void => {
-      this.diagnostics.push({ severity: "error", message, help });
-    };
+    const missing = (message: string, help: string): void => this.#error(message, undefined, help);
     const has = (word: SequenceWord): boolean => this.#sequences.has(word);
     if (!has("threading")) missing("this draft has no threading", "for example: threading: 1 2 3 4");
     if (has("liftplan")) return;
@@ -490,25 +583,24 @@ class Compiler {
     const plan = this.#sequences.get("liftplan");
     const other = this.#sequences.get("tieup") ?? this.#sequences.get("treadling");
     if (!plan || !other) return;
-    this.#attempt(() => {
-      throw new SourceError(
-        "a draft has either a lift plan or a tie-up and treadling, not both",
-        plan.span,
-        "a lift plan already says which shafts move on each pick",
-      );
-    });
+    this.#error(
+      "a draft has either a lift plan or a tie-up and treadling, not both",
+      plan.span,
+      "a lift plan already says which shafts move on each pick",
+    );
   }
 
   #checkShafts(threading: Numbers, moving: Numbers): void {
     const limit = this.#numbers.get("shafts");
-    if (limit) {
-      for (const sequence of [threading, moving]) {
-        this.#checkRange(sequence, limit.value, (n) => `there is no shaft ${n}: this loom has ${limit.value}`);
-      }
-      return;
+    for (const sequence of [threading, moving]) {
+      this.#checkRange(sequence, limit?.value ?? MAX_NUMBER, (n) =>
+        limit ? `there is no shaft ${n}: this loom has ${limit.value}` : `shaft ${n} is too high; the most is ${MAX_NUMBER}`,
+      );
     }
+    if (limit) return;
     // Without a stated number of shafts, one that nothing is threaded on is probably a slip.
-    const threaded = new Set(threading.steps.flatMap((step) => step.value));
+    const threaded = new Set<number>();
+    for (const shafts of new Set(valuesOf(threading))) for (const shaft of shafts) threaded.add(shaft);
     const idle = moving.steps.find((step) => step.value.some((shaft) => !threaded.has(shaft)));
     const shaft = idle?.value.find((n) => !threaded.has(n));
     if (idle && shaft !== undefined) {
@@ -517,15 +609,11 @@ class Compiler {
   }
 
   #checkTreadles(tieup: Numbers, treadling: Numbers): void {
-    const limit = this.#numbers.get("treadles");
+    const limit = this.#numbers.get("treadles")?.value;
     const tied = tieup.steps.length;
-    if (limit && tied > limit.value) {
-      this.#attempt(() => {
-        throw new SourceError(
-          `the tie-up has ${tied} treadles, but this loom has ${limit.value}`,
-          tieup.steps[limit.value]!.span,
-        );
-      });
+    if (tied > (limit ?? MAX_NUMBER)) {
+      const most = limit === undefined ? `the most is ${MAX_NUMBER}` : `this loom has ${limit}`;
+      this.#error(`the tie-up has ${tied} treadles, but ${most}`, tieup.steps[limit ?? MAX_NUMBER]!.span);
       return;
     }
     this.#checkRange(treadling, tied, (n) => `treadle ${n} is not in the tie-up, which has ${tied}`);
@@ -533,12 +621,9 @@ class Compiler {
 
   /** Reports numbers that are too high, once for each place they are written. */
   #checkRange(sequence: Numbers, most: number, message: (n: number) => string): void {
-    const reported = new Set<number>();
     for (const step of sequence.steps) {
-      const over = step.value.find((n) => n > most);
-      if (over === undefined || reported.has(step.span.start)) continue;
-      reported.add(step.span.start);
-      this.diagnostics.push({ severity: "error", message: message(over), span: step.span });
+      // Numbers in a step are in order, so the last is the highest.
+      if ((step.value.at(-1) ?? 0) > most) this.#error(message(step.value.find((n) => n > most)!), step.span);
     }
   }
 
@@ -549,13 +634,17 @@ class Compiler {
   }
 
   #checkSize(draft: Draft, pickRepeat: number): void {
-    const crossings = draft.threading.length * pickRepeat;
+    // An end on several shafts takes as long to work out as several ends.
+    const crossings = draft.threading.reduce((sum, shafts) => sum + Math.max(1, shafts.length), 0) * pickRepeat;
     if (crossings > MAX_CROSSINGS) {
-      this.diagnostics.push({
-        severity: "error",
-        message: `one repeat has ${crossings.toLocaleString("en-US")} crossings, and the most is ${MAX_CROSSINGS.toLocaleString("en-US")}`,
-        help: "write one repeat, and set the size of the cloth with `ends` and `picks`",
-      });
+      this.#error(
+        `one repeat has ${crossings.toLocaleString("en-US")} crossings, and the most is ${MAX_CROSSINGS.toLocaleString("en-US")}`,
+        undefined,
+        "write one repeat, and set the size of the cloth with `ends` and `picks`",
+      );
+    }
+    if (movements(draft) > MAX_MOVEMENTS) {
+      this.#error("this draft presses too many treadles with too many shafts to work out", undefined);
     }
     const meets = [
       { word: "ends", structure: draft.threading.length, colours: draft.warp.length, set: draft.ends },
@@ -564,11 +653,11 @@ class Compiler {
     for (const { word, structure, colours, set } of meets) {
       const size = lcm(structure, colours);
       if (set !== undefined || size <= MAX_STEPS) continue;
-      this.diagnostics.push({
-        severity: "error",
-        message: `the structure repeats every ${structure} ${word} and the colours every ${colours}, so they only meet after ${size.toLocaleString("en-US")}`,
-        help: `say how big the cloth is, for example: ${word} 400`,
-      });
+      this.#error(
+        `the structure repeats every ${structure} ${word} and the colours every ${colours}, so they only meet after ${size.toLocaleString("en-US")}`,
+        undefined,
+        `say how big the cloth is, for example: ${word} 400`,
+      );
     }
   }
 }
@@ -578,6 +667,16 @@ class AlreadyReported extends SourceError {
   constructor(span: Span) {
     super("this depends on a definition with an error", span);
   }
+}
+
+/** How many tied shafts have to be looked up to work out the lifts, as `liftPlan` does it. */
+function movements({ lift }: Draft): number {
+  if (lift.kind === "plan") return 0;
+  let total = 0;
+  for (const pressed of new Set(lift.treadling)) {
+    for (const treadle of pressed) total += lift.tieup[treadle - 1]?.length ?? 0;
+  }
+  return total;
 }
 
 function requireNumbers(value: Value, span: Span): Numbers {

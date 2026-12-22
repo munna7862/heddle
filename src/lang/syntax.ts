@@ -13,7 +13,7 @@ export type Expression = { readonly span: Span } & (
 );
 
 /** What goes between a function's brackets: a sequence, or a twill's ratio such as `2/2`. */
-export type Argument = Expression | { readonly kind: "ratio"; readonly parts: readonly number[]; readonly span: Span };
+export type Argument = Expression | { readonly kind: "ratio"; readonly parts: readonly Expression[]; readonly span: Span };
 
 export type SequenceWord = "threading" | "tieup" | "treadling" | "liftplan" | "warp" | "weft";
 export type NumberWord = "shafts" | "treadles" | "ends" | "picks" | "maxfloat";
@@ -31,4 +31,6 @@ export type Statement = { readonly span: Span } & (
   | { readonly kind: "colour"; readonly name: string; readonly colour: string }
   | { readonly kind: "let"; readonly name: string; readonly parameters?: readonly Parameter[]; readonly body: Expression }
   | { readonly kind: "sequence"; readonly word: SequenceWord; readonly body: Expression }
+  /** A `let` or `colour` that could not be read. Its name is kept so that using it is not a second mistake. */
+  | { readonly kind: "broken"; readonly name: string }
 );

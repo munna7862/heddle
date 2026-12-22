@@ -27,8 +27,8 @@ export const MAX_STEPS = 100_000;
 export const MAX_NUMBER = 1024;
 
 /**
- * The most steps one file may produce in all, counting those that are made and
- * then thrown away. Without this, short definitions that call each other could
+ * The most steps and numbers one file may produce in all, counting those that are
+ * made and then thrown away. Without this, short definitions that call each other could
  * keep a computer busy for years while never holding a long sequence.
  */
 export const MAX_WORK = 5_000_000;

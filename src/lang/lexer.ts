@@ -36,11 +36,14 @@ export type Token = { readonly span: Span } & (
 );
 
 const PATTERNS = {
-  space: /\s+|\/\/[^\n]*/y,
+  space: /\s+|\/\/[^\r\n]*/y,
   word: /[\p{L}_][\p{L}\p{M}\p{N}_-]*/uy,
   number: /[0-9]+/y,
   colour: /#[0-9a-zA-Z]*/y,
-  string: /"(?:[^"\\\n]|\\[^\n])*"/y,
+  string: /"(?:[^"\\\r\n]|\\[^\r\n])*"/y,
+  // Not strings, but plainly meant to be: single quotes and the curly quotes that word processors make.
+  oddString: /['“”‘’][^'“”‘’"\r\n]*['“”‘’]/y,
+  restOfLine: /[^\r\n]*/y,
   symbol: /\.\.|[(),:=*+/]/y,
 };
 
@@ -53,9 +56,7 @@ const HINTS: Record<string, string> = {
   "[": "group steps with round brackets, as in (1 2) * 3",
   "{": "group steps with round brackets, as in (1 2) * 3",
   ";": "statements need nothing between them",
-  "'": 'put names in double quotes, as in "Rosepath"',
-  "“": 'use straight quotes, as in "Rosepath"',
-  "”": 'use straight quotes, as in "Rosepath"',
+  "'": 'put text in double quotes, as in "Rosepath"',
   "×": "write a repeat with *, as in (1 2) * 3",
   "–": "write a run of numbers with two dots, as in 1..4",
   "…": "write a run of numbers with two dots, as in 1..4",
@@ -89,10 +90,17 @@ export function tokenize(source: string): { tokens: Token[]; diagnostics: Diagno
       match(PATTERNS.string) ??
       match(PATTERNS.symbol);
     if (text === undefined) {
+      const quoted = match(PATTERNS.oddString);
+      if (quoted) {
+        const span = { start: at, end: at + quoted.length };
+        report("text needs straight double quotes", span, `write it as "${quoted.slice(1, -1)}"`);
+        tokens.push({ kind: "string", text: quoted.slice(1, -1), span });
+        at = span.end;
+        continue;
+      }
       const character = String.fromCodePoint(source.codePointAt(at)!);
       if (character === '"') {
-        const lineEnd = source.indexOf("\n", at);
-        const end = lineEnd === -1 ? source.length : lineEnd;
+        const end = at + match(PATTERNS.restOfLine)!.length;
         report("this text has no closing quote", { start: at, end }, "text has to end on the line it starts on");
         // Keep the text, so that the statement it belongs to is still understood.
         tokens.push({ kind: "string", text: source.slice(at + 1, end).trim(), span: { start: at, end } });
@@ -101,6 +109,12 @@ export function tokenize(source: string): { tokens: Token[]; diagnostics: Diagno
       }
       report(`"${character}" means nothing here`, { start: at, end: at + character.length }, HINTS[character]);
       at += character.length;
+      continue;
+    }
+    if (text === "#") {
+      const comment = match(PATTERNS.restOfLine)!;
+      report('"#" does not start a comment', { start: at, end: at + 1 }, "write // instead");
+      at += comment.length;
       continue;
     }
     const span = { start: at, end: at + text.length };
@@ -112,9 +126,7 @@ export function tokenize(source: string): { tokens: Token[]; diagnostics: Diagno
     } else if (first === "#") {
       const colour = readHex(text);
       if (!colour) {
-        const help =
-          text === "#" ? "a comment starts with //" : "a colour has 3 or 6 digits from 0-9 and a-f, as in #a4472c";
-        report(`${text === "#" ? '"#"' : text} is not a colour`, span, help);
+        report(`${text} is not a colour`, span, "a colour has 3 or 6 digits from 0-9 and a-f, as in #a4472c");
       }
       // Stand in something harmless so that one bad colour does not cause a second error.
       tokens.push({ kind: "colour", colour: colour ?? "#000000", span });
@@ -123,7 +135,12 @@ export function tokenize(source: string): { tokens: Token[]; diagnostics: Diagno
       tokens.push({ kind: "number", value: text.length > MAX_DIGITS ? 1 : Number(text), span });
     } else if (/[\p{L}_]/u.test(String.fromCodePoint(text.codePointAt(0)!))) {
       tokens.push(
-        isStatementWord(text) ? { kind: "statement", word: text, span } : { kind: "name", name: text, span },
+        isStatementWord(text) ? { kind: "statement", word: text, span } : {
+              kind: "name",
+              // The same letter can be stored in more than one way, and a person cannot see which.
+              name: text.normalize("NFC"),
+              span,
+            },
       );
     } else {
       tokens.push({ kind: "symbol", symbol: text as Mark, span });

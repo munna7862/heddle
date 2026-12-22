@@ -1,16 +1,27 @@
 /** The candidate closest to a misspelt word, if one is close enough to be what was meant. */
 export function closest(word: string, candidates: Iterable<string>): string | undefined {
   const allowed = word.length <= 3 ? 1 : 2;
+  const LONGEST = 40;
+  if (word.length > LONGEST) return undefined;
   let best: string | undefined;
   let bestDistance = allowed + 1;
   for (const candidate of candidates) {
+    if (Math.abs(candidate.length - word.length) > allowed) continue;
     const distance = editDistance(word.toLowerCase(), candidate.toLowerCase());
-    if (distance < bestDistance) {
+    const isCloser = distance < bestDistance || (distance === bestDistance && sharedStart(word, candidate) > sharedStart(word, best));
+    if (isCloser) {
       best = candidate;
       bestDistance = distance;
     }
   }
   return best;
+}
+
+/** How many letters two words have in common from the start. */
+function sharedStart(a: string, b = ""): number {
+  let length = 0;
+  while (length < a.length && a[length] === b[length]) length++;
+  return length;
 }
 
 /** Letters to add, drop, change, or swap with a neighbour to turn one word into the other. */
