@@ -1,0 +1,9 @@
+draft "Broken twill"
+note "A 3/1 twill with its picks out of order, so no diagonal forms. It is sometimes called four-shaft satin, though a true satin needs five."
+
+threading: 1..4
+tieup:     twill(3/1)
+treadling: 1 2 4 3
+
+warp: rust
+weft: cream

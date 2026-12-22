@@ -16,7 +16,7 @@ export type Expression = { readonly span: Span } & (
 export type Argument = Expression | { readonly kind: "ratio"; readonly parts: readonly Expression[]; readonly span: Span };
 
 export type SequenceWord = "threading" | "tieup" | "treadling" | "liftplan" | "warp" | "weft";
-export type NumberWord = "shafts" | "treadles" | "ends" | "picks" | "maxfloat";
+export type NumberWord = "shafts" | "treadles" | "ends" | "picks" | "maxfloat" | "layers";
 
 export interface Parameter {
   readonly name: string;

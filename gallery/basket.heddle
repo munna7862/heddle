@@ -1,0 +1,9 @@
+draft "Basket weave"
+note "Plain weave with every thread doubled."
+
+threading: 1 1 2 2
+tieup:     1 2
+treadling: 1 1 2 2
+
+warp: moss
+weft: linen

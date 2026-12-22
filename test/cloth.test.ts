@@ -209,6 +209,16 @@ describe("the report", () => {
     );
   });
 
+  test("layers that are meant are not a problem, and missing ones are", () => {
+    const double = makeDraft({
+      threading: sets(1, 2, 3, 4),
+      lift: { kind: "treadles", tieup: sets(1, [1, 2, 3], 3, [1, 3, 4]), treadling: sets(1, 2, 3, 4) },
+    });
+    assert.deepEqual(check({ ...double, layers: 2 }).problems, []);
+    assert.match(check({ ...double, layers: 3 }).problems[0]!.help, /asks for 3/);
+    assert.match(check({ ...twill, layers: 2 }).problems[0]!.message, /asks for 2 separate layers, but they are joined/);
+  });
+
   test("a loose end is called that, not a layer", () => {
     const report = check(makeDraft({ threading: sets(1, 2, 3), lift: { kind: "plan", plan: sets(1, 2) } }));
     assert.deepEqual(report.problems.map((p) => p.message), ["end 3 is never caught by the weft"]);

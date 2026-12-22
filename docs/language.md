@@ -39,6 +39,7 @@ the end of the line.
 | `ends 240` | Width of the cloth. The threading repeats to fill it |
 | `picks 300` | Length of the cloth. The treadling repeats to fill it |
 | `maxfloat 5` | Report any float longer than this as a problem |
+| `layers 2` | This many separate cloths are meant, one above the other. Any other number is a problem |
 
 A draft needs `threading`, and either `tieup` with `treadling` or `liftplan`.
 Everything else is optional. Each may appear once, except `note`, `colour` and
@@ -126,7 +127,7 @@ before the first place the name is used.
 ```
 file       = { statement }
 statement  = "draft" string | "note" string
-           | ("shafts" | "treadles" | "ends" | "picks" | "maxfloat") number
+           | ("shafts" | "treadles" | "ends" | "picks" | "maxfloat" | "layers") number
            | "shed" ("rising" | "sinking")
            | ("colour" | "color") name "=" hex
            | "let" name [ "(" name { "," name } ")" ] "=" sequence

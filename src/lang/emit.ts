@@ -1,4 +1,5 @@
 import { DEFAULT_WARP, DEFAULT_WEFT, type Colour, type Draft, type NumberSet } from "../core/draft.ts";
+import { wholeRepeat } from "../core/repeat.ts";
 import { YARN_COLOURS } from "./colours.ts";
 
 const LINE_WIDTH = 78;
@@ -19,20 +20,22 @@ export function toSource(draft: Draft): string {
   if (draft.ends !== undefined) settings.push(`ends ${draft.ends}`);
   if (draft.picks !== undefined) settings.push(`picks ${draft.picks}`);
   if (draft.maxFloat !== undefined) settings.push(`maxfloat ${draft.maxFloat}`);
+  if (draft.layers !== undefined) settings.push(`layers ${draft.layers}`);
   if (settings.length > 0) lines.push(...settings, "");
 
-  lines.push(statement("threading", draft.threading.map(setText)));
+  const longest = "threading: ".length;
+  lines.push(statement("threading: ", draft.threading.map(setText)));
   if (lift.kind === "plan") {
-    lines.push(statement("liftplan", lift.plan.map(setText)));
+    lines.push(statement("liftplan: ".padEnd(longest), lift.plan.map(setText)));
   } else {
-    lines.push(statement("tieup", lift.tieup.map(setText)));
-    lines.push(statement("treadling", lift.treadling.map(setText)));
+    lines.push(statement("tieup: ".padEnd(longest), lift.tieup.map(setText)));
+    lines.push(statement("treadling: ", lift.treadling.map(setText)));
   }
 
   const isDefault = (colours: readonly Colour[], usual: Colour): boolean => colours.length === 1 && colours[0] === usual;
   const coloured: string[] = [];
-  if (!isDefault(draft.warp, DEFAULT_WARP)) coloured.push(statement("warp", draft.warp.map(colourText)));
-  if (!isDefault(draft.weft, DEFAULT_WEFT)) coloured.push(statement("weft", draft.weft.map(colourText)));
+  if (!isDefault(draft.warp, DEFAULT_WARP)) coloured.push(statement("warp: ", draft.warp.map(colourText)));
+  if (!isDefault(draft.weft, DEFAULT_WEFT)) coloured.push(statement("weft: ", draft.weft.map(colourText)));
   if (coloured.length > 0) lines.push("", ...coloured);
   return `${lines.join("\n")}\n`;
 }
@@ -53,11 +56,11 @@ function quote(text: string): string {
   return `"${text.replace(/[\p{Cc}\u2028\u2029]+/gu, " ").replace(/["\\]/g, "\\$&")}"`;
 }
 
-/** `word: steps`, wrapped onto further lines that are indented to match. */
-function statement(word: string, steps: readonly string[]): string {
-  const start = `${word}: `.padEnd(11);
+/** The start of a statement and its steps, wrapped onto further lines that are indented to match. */
+function statement(start: string, steps: readonly string[]): string {
   const lines = [""];
-  for (const piece of shorten(steps).split(" ")) {
+  // Break between steps, but never on either side of a `*`.
+  for (const piece of shorten(steps).split(/(?<!\*) (?!\*)/)) {
     const line = lines.at(-1)!;
     if (line !== "" && start.length + line.length + 1 + piece.length > LINE_WIDTH) lines.push(piece);
     else lines[lines.length - 1] = line === "" ? piece : `${line} ${piece}`;
@@ -101,27 +104,6 @@ export function shorten(steps: readonly string[]): string {
 function bracketed(steps: readonly string[]): string {
   const text = shorten(steps);
   return text.includes(" ") ? `(${text})` : text;
-}
-
-/** The size of the smallest group that makes up all the steps by repeating. */
-function wholeRepeat(steps: readonly string[]): number {
-  const period = leadingRepeat(steps);
-  return steps.length % period === 0 ? period : steps.length;
-}
-
-/**
- * The smallest number of steps after which a list starts again from the
- * beginning, even if it stops partway through. This is the failure function of
- * Knuth, Morris and Pratt, which looks at each step only a few times.
- */
-export function leadingRepeat(items: readonly unknown[]): number {
-  const matched = [0];
-  for (let i = 1; i < items.length; i++) {
-    let length = matched[i - 1]!;
-    while (length > 0 && items[i] !== items[length]) length = matched[length - 1]!;
-    matched.push(items[i] === items[length] ? length + 1 : 0);
-  }
-  return items.length - matched.at(-1)!;
 }
 
 /** Writes there-and-back steps with `point` or `mirror`, if that is what they are. */

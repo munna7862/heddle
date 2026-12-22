@@ -1,0 +1,13 @@
+draft "A tartan of its own"
+note "A tartan is a 2/2 twill with the same stripes in the warp and the weft. This sett is made up, and belongs to no clan."
+
+let half = navy * 4 green * 12 black * 2 green * 4 gold * 2 green * 4 black * 2 navy * 14 rust * 3
+
+threading: 1..4
+tieup:     twill(2/2)
+treadling: 1..4
+
+warp: mirror(half)
+weft: mirror(half)
+ends 188
+picks 188

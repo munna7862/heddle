@@ -1,0 +1,11 @@
+draft "Advancing twill"
+note "Each group of four starts one shaft higher than the last, so the diagonal curves its way around eight shafts."
+
+let line = advance(1..4, 8, 1, 8)
+
+threading: line
+tieup:     twill(3/2/1/2)
+treadling: line
+
+warp: teal
+weft: cream

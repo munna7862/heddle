@@ -1,0 +1,11 @@
+draft "Houndstooth"
+note "A 2/2 twill with four dark and four light threads both ways. The teeth come from the colours meeting the twill."
+
+let checks = black * 4 white * 4
+
+threading: 1..4
+tieup:     twill(2/2)
+treadling: 1..4
+
+warp: checks
+weft: checks

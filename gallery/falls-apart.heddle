@@ -1,0 +1,9 @@
+draft "A cloth that falls apart"
+note "This looks like an ordinary weave. Every thread goes over some and under others, and no float is longer than three. Take it off the loom and it is two cloths."
+
+threading: 1..4
+tieup:     1+2+3 1+2+4 1 2
+treadling: 1 3 2 4
+
+warp: charcoal
+weft: silver

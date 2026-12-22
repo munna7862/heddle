@@ -1,0 +1,13 @@
+draft "Double weave"
+note "Two plain cloths woven at once, one above the other, on only four shafts. Nothing joins them, and `layers 2` says that this is what the weaver wants."
+
+layers 2
+
+threading: 1..4
+// Treadles 1 and 3 weave the top cloth. Treadles 2 and 4 lift all of it out of
+// the way to weave the bottom one.
+tieup:     1  1+2+3  3  1+3+4
+treadling: 1..4
+
+warp: rust teal
+weft: rust teal
