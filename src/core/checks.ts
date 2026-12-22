@@ -160,8 +160,8 @@ function floatProblems({ longest, tooLong }: FloatSurvey, draft: Draft, grid: Gr
     if (count === 0 || !worst) return [];
     const kind = worst.thread === "end" ? "warp" : "weft";
     // A float over the edge of the repeat is not there if the weaver meant the repeat to be the whole cloth.
-    const [size, across] = worst.thread === "end" ? [grid.picks, "picks"] : ([grid.ends, "ends"] as const);
-    const isOverEdge = worst.start + worst.length - 1 > size;
+    const [size, across] = worst.thread === "end" ? ([grid.picks, "picks"] as const) : ([grid.ends, "ends"] as const);
+    const isOverEdge = draft[across] === undefined && worst.start + worst.length - 1 > size;
     const amount = count === 1 ? `one ${kind} float is` : `${count} ${kind} floats are`;
     return [
       {

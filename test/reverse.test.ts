@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { liftPlan, type Draft, type NumberSet } from "../src/core/draft.ts";
+import { liftPlan, numberSet, type Draft, type NumberSet } from "../src/core/draft.ts";
 import { Grid } from "../src/core/grid.ts";
 import { leadingRepeat } from "../src/core/repeat.ts";
 import { draftFromGrid, reduceTreadles } from "../src/core/solve.ts";
@@ -93,6 +93,27 @@ describe("fewest treadles", () => {
     const { draft, proven } = reduceTreadles(withLifts(EXAMPLE), 3);
     assert.equal(proven, false);
     assert.deepEqual(liftPlan(draft), EXAMPLE);
+  });
+
+  test("is never worse than a draft that already presses two at most", () => {
+    forRandomCases(400, (random) => {
+      const treadles = random.int(2, 6);
+      const draft = makeDraft({
+        threading: sets(1, 2, 3, 4, 5, 6),
+        lift: {
+          kind: "treadles",
+          tieup: random.list(treadles, () => [1, 2, 3, 4, 5, 6].filter(() => random.bool())),
+          treadling: random.list(random.int(1, 14), () => numberSet([random.int(1, treadles), random.int(1, treadles)])),
+        },
+      });
+      // Both with the time to finish and without.
+      for (const limit of [undefined, 500]) {
+        const { draft: after } = reduceTreadles(draft, limit);
+        assert.ok(after.treadles <= draft.treadles);
+        assert.ok(weave(after).equals(weave(draft)));
+        assert.equal(after.treadles, after.lift.kind === "treadles" && after.lift.tieup.length);
+      }
+    });
   });
 
   // Each of these once took from ten seconds to a minute.

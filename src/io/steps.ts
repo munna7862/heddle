@@ -2,6 +2,7 @@ import { clothSize, colourCounts, cycle, liftPlan, pickRepeat, type Colour, type
 import { check } from "../core/checks.ts";
 import { lcm } from "../core/math.ts";
 import { leadingRepeat, wholeRepeat } from "../core/repeat.ts";
+import { bitsOf } from "../core/solve.ts";
 import { colourText } from "../lang/emit.ts";
 
 /** Writes the instructions for weaving a draft, in Markdown, in the order the work is done. */
@@ -54,9 +55,31 @@ export function writeSteps(draft: Draft): string {
 /** Says which treadles weave the hem, since a tie-up for the pattern often has none that do. */
 function hemTreadles({ lift }: Draft, tabby: readonly [NumberSet, NumberSet]): string {
   if (lift.kind === "plan") return "";
-  const [odd, even] = tabby.map((shafts) => lift.tieup.findIndex((tied) => tied.join() === shafts.join()) + 1);
-  if (odd && even) return `Those are treadles ${odd} and ${even}.`;
-  return "No pair of treadles is tied for this, so it takes two more, or a change to the tie-up.";
+  const [first, second] = tabby.map((shafts) => treadlesFor(shafts, lift.tieup));
+  if (first && second) {
+    const isSimple = first.length === 1 && second.length === 1;
+    return isSimple ? `Those are treadles ${first[0]} and ${second[0]}.` : `For that, press ${first.join(" and ")}, then ${second.join(" and ")}.`;
+  }
+  const found = first ?? second;
+  return found
+    ? `Pressing ${found.join(" and ")} does the ${first ? "first" : "second"} of these, but the other takes one more treadle, or a change to the tie-up.`
+    : "The treadles are not tied for this, so it takes two more, or a change to the tie-up.";
+}
+
+/** One treadle that moves exactly these shafts, or else two. */
+function treadlesFor(shafts: NumberSet, tieup: readonly NumberSet[]): readonly number[] | undefined {
+  const target = bitsOf(shafts);
+  const useful = tieup.flatMap((tied, i) => {
+    const bits = bitsOf(tied);
+    return bits !== 0n && (bits & ~target) === 0n ? [{ bits, treadle: i + 1 }] : [];
+  });
+  const one = useful.find(({ bits }) => bits === target);
+  if (one) return [one.treadle];
+  for (const [i, a] of useful.entries()) {
+    const b = useful.slice(i + 1).find(({ bits }) => (a.bits | bits) === target);
+    if (b) return [a.treadle, b.treadle];
+  }
+  return undefined;
 }
 
 function picksInOrder(draft: Draft, picks: number): string[] {

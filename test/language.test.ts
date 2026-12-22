@@ -268,6 +268,8 @@ warp: 3
     assert.equal(helpFor("threading: pont(1..4)"), "did you mean `point`?");
     assert.equal(helpFor("threading: 1 2\nshaft 8"), "did you mean `shafts`?");
     assert.equal(helpFor("threading: 1 2\nharnesses 4"), "the word for that here is `shafts`");
+    assert.equal(helpFor("let frame = 1 2\nthreading: frames"), "did you mean `frame`?");
+    assert.equal(helpFor("threading: harness"), "the word for that here is `shafts`");
     assert.equal(helpFor("tie-up: 1 2"), "did you mean `tieup`?");
     assert.match(helpFor("warp: 4 indigo 2 cream")!, /write it as in indigo \* 4/);
     assert.match(helpFor("warp: 4 * indigo")!, /put it first, as in indigo \* 4/);

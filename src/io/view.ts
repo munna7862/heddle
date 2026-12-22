@@ -26,8 +26,8 @@ const USUAL_VIEW = 120;
 export interface Window {
   readonly ends: number;
   readonly picks: number;
-  /** Whether some of a cloth whose size the weaver chose is left out. */
-  readonly isPart: boolean;
+  /** If some of a cloth whose size the weaver chose is left out, how much is shown, as in "120 of 240 ends". */
+  readonly part: string;
   /** The end in a column counted from the left, from 0. */
   endAt(column: number): number;
   /** The pick in a row counted from the top, from 0. */
@@ -50,10 +50,12 @@ export function windowOf(draft: Draft, options: ViewOptions, fill = 1): Window {
   };
   const ends = show(options.ends, cloth.ends, draft.ends);
   const picks = show(options.picks, cloth.picks, draft.picks);
+  const cut = (shown: number, chosen: number | undefined, what: string): string[] =>
+    chosen !== undefined && chosen > shown ? [`${shown} of ${chosen} ${what}`] : [];
   return {
     ends,
     picks,
-    isPart: (draft.ends ?? 0) > ends || (draft.picks ?? 0) > picks,
+    part: [...cut(ends, draft.ends, "ends"), ...cut(picks, draft.picks, "picks")].join(" and "),
     endAt: options.firstEnd === "left" ? (column) => column : (column) => ends - 1 - column,
     pickAt: options.firstPick === "bottom" ? (row) => picks - 1 - row : (row) => row,
   };

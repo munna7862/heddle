@@ -107,6 +107,17 @@ Threads=9
     assert.deepEqual(warnings, []);
   });
 
+  test("tables filled with zeros do not hide a lift plan either", () => {
+    const file = (tieup: string, treadling: string): string =>
+      `[WEAVING]\nRising Shed=1\n[THREADING]\n1=1\n2=2\n[TIEUP]\n${tieup}\n[TREADLING]\n${treadling}\n[LIFTPLAN]\n1=1\n2=2\n[WARP]\nThreads=2\n[WEFT]\nThreads=2`;
+    for (const text of [file("1=0\n2=", "1=0\n2=0"), file("1=1\n2=2", "1=0\n2=0"), file("1=\n2=", "1=1\n2=2")]) {
+      const { draft, warnings } = readWif(text);
+      assert.deepEqual(draft.lift, { kind: "plan", plan: [[1], [2]] });
+      assert.match(warnings.join(), /move no shafts, so the \[LIFTPLAN\] is used/);
+    }
+    assert.equal(readWif(file("1=1\n2=2", "1=1\n2=2")).draft.lift.kind, "treadles");
+  });
+
   test("a lift plan is read when there is no treadling", () => {
     const plan = makeDraft({ threading: sets(1, 2), lift: { kind: "plan", plan: sets(1, 2, 0) }, shed: "sinking" });
     const { draft } = readWif(writeWif(plan));
@@ -130,6 +141,11 @@ Threads=9
     assert.match(warningsFor((t) => t.replace("3=3\n", "3=3\n3=2\n"))[0]!, /repeats "3"/);
     assert.match(warningsFor((t) => t.replace("999,0,0", "red"))[0]!, /colour 1 is not three numbers/);
     assert.match(warningsFor((t) => t.replace("4=2,1", "4=2,5"))[0]!, /treadle 5 is pressed, but/);
+    for (const range of ["255", "255,0", "7,7"]) {
+      const { draft, warnings } = readWif(BY_HAND.replace(/^Range=.*$/im, `Range=${range}`));
+      assert.match(warnings.join(), /0 to 255 is assumed/, range);
+      assert.ok(draft.warp.concat(draft.weft).some((colour) => colour !== "#000000"));
+    }
     const many = warningsFor((t) => t + "Threads=1\n".repeat(5000));
     assert.equal(many.length, 21);
     assert.equal(many.at(-1), "and 4980 more like these");
@@ -291,9 +307,14 @@ describe("instructions", () => {
   });
 
   test("say how to weave a hem only as far as the tie-up allows", () => {
-    assert.match(writeSteps(twill), /No pair of treadles is tied for this/);
-    const tied = { ...twill.lift, tieup: sets([1, 2], [2, 3], [3, 4], [1, 4], [2, 4], [1, 3]) } as Draft["lift"];
-    assert.match(writeSteps({ ...twill, lift: tied, treadles: 6 }), /Those are treadles 6 and 5\./);
+    const hemWith = (...tieup: (number | number[])[]): string =>
+      writeSteps({ ...twill, lift: { ...twill.lift, tieup: sets(...tieup) } as Draft["lift"], treadles: tieup.length });
+    assert.match(writeSteps(twill), /The treadles are not tied for this, so it takes two more/);
+    assert.match(hemWith([1, 2], [2, 3], [3, 4], [1, 4], [2, 4], [1, 3]), /Those are treadles 6 and 5\./);
+    assert.match(hemWith(1, 2, 3, 4), /For that, press 1 and 3, then 2 and 4\./);
+    assert.match(hemWith(4, [1, 3], 2, 1), /For that, press 2, then 1 and 3\./);
+    assert.match(hemWith([1, 3], [1, 2], [2, 3], [1, 4]), /Pressing 1 does the first of these, but the other takes one more treadle/);
+    assert.match(hemWith([1, 2], [2, 4], [2, 3], [1, 4]), /Pressing 2 does the second of these/);
   });
 
   test("ask only for the size that is missing", () => {

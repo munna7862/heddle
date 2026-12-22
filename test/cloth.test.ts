@@ -244,6 +244,8 @@ describe("the report", () => {
     // A point twill written out in full, with an end added to finish it.
     const full = makeDraft({ ...twill, threading: sets(1, 2, 3, 4, 3, 2, 1, 2, 3, 4, 3, 2, 1), maxFloat: 3 });
     assert.match(check(full).problems[0]!.help, /if 13 ends is the whole cloth, add `ends 13`/);
+    // That would be no help to someone who has already said how large the cloth is.
+    assert.match(check({ ...full, ends: 26 }).problems[0]!.help, /a long float snags/);
     assert.deepEqual(check({ ...full, ends: 13 }).problems, []);
   });
 

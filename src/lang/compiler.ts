@@ -22,6 +22,9 @@ import {
 /** Expressions inside expressions, calls included, beyond this would overflow the call stack. */
 const MAX_DEPTH = 400;
 
+/** How many unknown names get a guess at what was meant. */
+const MAX_GUESSES = 50;
+
 export interface Compilation {
   /** The draft, if there were no errors. */
   readonly draft?: Draft;
@@ -76,6 +79,7 @@ class Compiler {
   #shed: Draft["shed"] = "rising";
   #work = 0;
   #depth = 0;
+  #guesses = 0;
 
   add(statement: Statement): void {
     this.#attempt(() => this.#statement(statement));
@@ -323,10 +327,12 @@ class Compiler {
     if (/^x\d*$/i.test(name)) {
       return new SourceError(`\`${name}\` is not defined`, span, "write a repeat with *, as in (1 2) * 3");
     }
-    const usual = OTHER_WORDS.get(name.toLowerCase());
+    // Comparing names takes time, and nobody reads the hundredth guess.
+    if (++this.#guesses > MAX_GUESSES) return new SourceError(`\`${name}\` is not defined`, span);
+    const own = closest(name, [...blanks, ...this.#definitions.keys()]);
+    const usual = own ? undefined : OTHER_WORDS.get(name.toLowerCase());
     if (usual) return new SourceError(`\`${name}\` is not defined`, span, `the word for that here is \`${usual}\``);
-    const known = [...blanks, ...this.#definitions.keys(), ...YARN_COLOURS.keys(), ...BUILTINS.keys(), ...STATEMENT_WORDS];
-    const guess = closest(name, known);
+    const guess = own ?? closest(name, [...YARN_COLOURS.keys(), ...BUILTINS.keys(), ...STATEMENT_WORDS]);
     const help = guess ? `did you mean \`${guess}\`?` : `names have to be defined first, as in: let ${name} = 1 2 3 4`;
     return new SourceError(`\`${name}\` is not defined`, span, help);
   }

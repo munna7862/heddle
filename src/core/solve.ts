@@ -45,8 +45,8 @@ function numberDistinct(keys: readonly string[]): { numbers: number[]; firsts: n
 
 export interface Reduction {
   /**
-   * The draft pressing at most two treadles at a time. If the original pressed
-   * three or more, this can need more treadles than it did.
+   * The draft pressing at most two treadles at a time. Only if the original
+   * pressed three or more can this need more treadles than it did.
    */
   readonly draft: Draft;
   /** Whether it is certain that no fewer treadles would do, pressing at most two. */
@@ -73,11 +73,18 @@ export function reduceTreadles(draft: Draft, searchLimit = SEARCH_LIMIT): Reduct
   const distinct = new Map(lifts.filter((lift) => lift.length > 0).map((lift) => [lift.join(" "), lift]));
   const targets = [...distinct.values()];
   const { bricks, complete } = findBricks(targets);
-  const search = searchBricks(targets, bricks, searchLimit);
+  // A draft that already presses two at most is an answer too, and the search has to beat it.
+  const original = withoutIdleTreadles(draft);
+  const toBeat = original && original.treadles < targets.length ? original : undefined;
+  const search = searchBricks(targets, bricks, toBeat?.treadles ?? targets.length, searchLimit);
+  const proven = complete && search.proven;
+  if (!search.presses && toBeat) return { draft: toBeat, proven };
+  // One treadle for each lift always works.
+  const presses = search.presses ?? targets.map((_, i) => [i]);
 
   // Number the treadles in the order the treadling first needs them.
   const numbers = new Map<number, number>();
-  const pressesFor = new Map(targets.map((target, i) => [target.join(" "), search.presses[i]!]));
+  const pressesFor = new Map(targets.map((target, i) => [target.join(" "), presses[i]!]));
   const treadling = lifts.map((lift) => {
     const pressed = pressesFor.get(lift.join(" ")) ?? [];
     for (const brick of pressed) if (!numbers.has(brick)) numbers.set(brick, numbers.size + 1);
@@ -87,8 +94,19 @@ export function reduceTreadles(draft: Draft, searchLimit = SEARCH_LIMIT): Reduct
   return {
     // A cloth where nothing ever lifts still needs one treadle to be a draft at all.
     draft: { ...draft, treadles: Math.max(1, tieup.length), lift: { kind: "treadles", tieup: tieup.length > 0 ? tieup : [[]], treadling } },
-    proven: complete && search.proven,
+    proven,
   };
+}
+
+/** The draft without the treadles it never presses, or nothing if it is a lift plan or presses three at once. */
+function withoutIdleTreadles(draft: Draft): Draft | undefined {
+  const { lift } = draft;
+  if (lift.kind === "plan" || lift.treadling.some((pressed) => pressed.length > 2)) return undefined;
+  const used = numberSet(lift.treadling.flat());
+  if (used.length === 0) return undefined;
+  const numbers = new Map(used.map((treadle, i) => [treadle, i + 1]));
+  const treadling = lift.treadling.map((pressed) => pressed.map((treadle) => numbers.get(treadle)!));
+  return { ...draft, treadles: used.length, lift: { kind: "treadles", tieup: used.map((treadle) => lift.tieup[treadle - 1]!), treadling } };
 }
 
 /** Every intersection of one or more lifts. The lifts themselves come first. */
@@ -111,19 +129,23 @@ function findBricks(targets: readonly NumberSet[]): { bricks: NumberSet[]; compl
 }
 
 /** A set of shafts as the bits of one number, so that two can be joined or compared in one step. */
-function bitsOf(shafts: NumberSet): bigint {
+export function bitsOf(shafts: NumberSet): bigint {
   return shafts.reduce((bits, shaft) => bits | (1n << BigInt(shaft)), 0n);
 }
 
-/** Finds the smallest set of bricks such that each target is one of them or two joined. */
+/**
+ * Finds the smallest set of bricks such that each target is one of them or two
+ * joined. Gives no presses if there is no set smaller than `toBeat`, or none was
+ * found in time.
+ */
 function searchBricks(
   targets: readonly NumberSet[],
   bricks: readonly NumberSet[],
+  toBeat: number,
   searchLimit: number,
-): { presses: readonly (readonly number[])[]; proven: boolean } {
-  // One treadle for each lift always works.
-  let best: readonly (readonly number[])[] = targets.map((_, i) => [i]);
-  let size = targets.length;
+): { presses: readonly (readonly number[])[] | undefined; proven: boolean } {
+  let best: readonly (readonly number[])[] | undefined;
+  let size = toBeat;
   let looked = 0;
 
   /** The single bricks and pairs of bricks that make each target exactly. */

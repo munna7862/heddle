@@ -6,7 +6,6 @@ import {
   check,
   colourCloth,
   compile,
-  clothSize,
   describeCloth,
   describeFloat,
   describeTabby,
@@ -35,7 +34,7 @@ import {
 
 const HELP = `Heddle: a small language for designing woven cloth
 
-Usage: heddle <command> <file> [options]
+Usage: node src/cli.ts <command> <file> [options]
 
 Commands:
   check     Look for mistakes, and say whether the cloth will hold together
@@ -172,10 +171,7 @@ function picture(
   const view = viewOptions(options);
   const draft = load(file);
   const shown = windowOf(draft, view);
-  if (shown.isPart) {
-    const { ends, picks } = clothSize(draft);
-    process.stderr.write(`Showing ${shown.ends} of ${ends} ends and ${shown.picks} of ${picks} picks. Use --ends and --picks to change that.\n`);
-  }
+  if (shown.part) process.stderr.write(`Showing ${shown.part}. Use --ends and --picks to change that.\n`);
   return write(what === "draft" ? asDraft(draft, view) : asCloth(draft, { ...view, side: what === "back" ? "back" : "face" }), options);
 }
 
@@ -186,7 +182,7 @@ function runTreadles(file: string, options: Options): number {
   if (before.lift.kind === "treadles" && draft.treadles >= before.treadles) {
     process.stderr.write(
       draft.treadles > before.treadles
-        ? `No change: this has ${before.treadles} treadles now, and pressing at most two at a time would take ${draft.treadles}.\n`
+        ? `No change: this has ${before.treadles} treadles now, and pressing at most two at a time ${proven ? "would take" : "takes more; the best found is"} ${draft.treadles}.\n`
         : `No change: ${before.treadles} treadles is ${proven ? "" : "probably "}the fewest, pressing at most two at a time.\n`,
     );
     return write(toSource(before), options);
@@ -232,7 +228,7 @@ function read(file: string): string {
 function readSource(file: string): string {
   const source = read(file);
   if (/^\ufeff?\s*\[wif\]/i.test(source)) {
-    throw new UsageError(`${nameOf(file)} is a WIF file; turn it into Heddle source first, with: heddle import`);
+    throw new UsageError(`${nameOf(file)} is a WIF file; turn it into Heddle source first, with the import command`);
   }
   return source;
 }
@@ -305,14 +301,16 @@ function version(): string {
 
 // A reader such as `head` can close the pipe before everything is written, and that is not an error.
 process.stdout.on("error", (error: NodeJS.ErrnoException) => {
-  if (error.code !== "EPIPE") throw error;
+  if (error.code === "EPIPE") return;
+  process.stderr.write(`heddle: cannot write the answer: ${error.message}\n`);
+  process.exit(2);
 });
 
 try {
   process.exitCode = main(process.argv.slice(2));
 } catch (error) {
   process.exitCode = 2;
-  if (error instanceof UsageError) process.stderr.write(`heddle: ${error.message}\nRun heddle --help to see what it can do.\n`);
+  if (error instanceof UsageError) process.stderr.write(`heddle: ${error.message}\nUse --help to see what it can do.\n`);
   else if (error instanceof WifError || error instanceof GridError) process.stderr.write(`heddle: ${error.message}\n`);
   // Anything else is a fault in Heddle itself, so show where it happened.
   else if (!(error instanceof Reported)) console.error(error);

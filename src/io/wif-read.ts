@@ -43,7 +43,7 @@ export function readWif(text: string): WifResult {
   if (!hasTreadling && !hasPlan) {
     throw new WifError("the file has neither a [TIEUP] with a [TREADLING] nor a [LIFTPLAN], so it says nothing about lifting");
   }
-  let lift: Draft["lift"];
+  let lift: Draft["lift"] | undefined;
   if (hasTreadling) {
     const treadling = file.sets("TREADLING", picks);
     const used = treadling.reduce((most, set) => Math.max(most, set.at(-1) ?? 0), 1);
@@ -52,10 +52,15 @@ export function readWif(text: string): WifResult {
     const listed = file.values("TIEUP");
     const untied = treadling.flatMap((pressed) => pressed.filter((treadle) => !listed.has(treadle)))[0];
     if (untied !== undefined) warnings.push(`treadle ${untied} is pressed, but [TIEUP] does not say what it is tied to`);
-    lift = { kind: "treadles", tieup: file.sets("TIEUP", count), treadling: repeatOf(treadling, (set) => set.join()) };
-  } else {
-    lift = { kind: "plan", plan: repeatOf(file.sets("LIFTPLAN", picks), (set) => set.join()) };
+    const tieup = file.sets("TIEUP", count);
+    lift = { kind: "treadles", tieup, treadling: repeatOf(treadling, (set) => set.join()) };
+    // A program can also fill the tables that it does not use with zeros.
+    if (hasPlan && treadling.every((pressed) => pressed.every((treadle) => tieup[treadle - 1]!.length === 0))) {
+      warnings.push("the [TIEUP] and [TREADLING] move no shafts, so the [LIFTPLAN] is used");
+      lift = undefined;
+    }
   }
+  lift ??= { kind: "plan", plan: repeatOf(file.sets("LIFTPLAN", picks), (set) => set.join()) };
 
   const moving = lift.kind === "plan" ? lift.plan : lift.tieup;
   const highestShaft = [...threading, ...moving].reduce((most, set) => Math.max(most, set.at(-1) ?? 0), 1);
@@ -201,8 +206,11 @@ class WifFile {
   /** The colour table, scaled to the usual range of 0 to 255. */
   palette(): Map<number, Colour> {
     const range = this.text("COLOR PALETTE", "Range").split(";")[0]!.split(",").map(toWhole);
-    const low = range[0] ?? 0;
-    const high = range[1] ?? 255;
+    let [low = 0, high = 255] = range;
+    if (high <= low || (range.length === 1 && range[0] !== undefined)) {
+      this.warnings.push("the colour range is not two rising numbers, so 0 to 255 is assumed");
+      [low, high] = [0, 255];
+    }
     const colours = new Map<number, Colour>();
     for (const [number, { value, line }] of this.values("COLOR TABLE")) {
       const parts = value.split(";")[0]!.split(",").map(toWhole);
@@ -211,7 +219,7 @@ class WifFile {
         continue;
       }
       const scaled = parts.slice(0, 3).map((part) => {
-        const share = high > low ? (part! - low) / (high - low) : 0;
+        const share = (part! - low) / (high - low);
         return Math.round(Math.min(1, Math.max(0, share)) * 255);
       });
       colours.set(number, `#${scaled.map((part) => part.toString(16).padStart(2, "0")).join("")}`);

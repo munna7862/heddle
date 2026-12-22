@@ -207,10 +207,8 @@ function showPicture(draft: Draft, view: "cloth" | "back" | "draft"): void {
     back: "The cloth turned over, so end 1 is on the left.",
     draft: "Read from the top right. The cloth itself grows upwards, so it is the mirror image of this.",
   }[view];
-  if (clothWindow(draft, options).isPart) {
-    const { ends, picks } = clothSize(draft);
-    readout.textContent += ` This shows ${options.ends} of ${ends} ends and ${options.picks} of ${picks} picks.`;
-  }
+  const { part } = clothWindow(draft, options);
+  if (part) readout.textContent += ` This shows ${part}.`;
 }
 
 /** How much to show. A size that the weaver chose is never gone over. */
@@ -352,19 +350,22 @@ function squareAt(event: PointerEvent): { pick: number; end: number } | undefine
 
 function setUpPainting(): void {
   /** What the drag in progress is doing to the squares it crosses, and the last one it reached. */
-  let drag: { fill: boolean; pick: number; end: number } | undefined;
+  let drag: { fill: boolean; last?: { pick: number; end: number } | undefined } | undefined;
   const stroke = (event: PointerEvent): void => {
     const square = squareAt(event);
-    if (!square || !drag) return;
+    if (!drag) return;
+    // A stroke that leaves the squares starts afresh where it comes back.
+    if (!square) return void (drag.last = undefined);
+    const from = drag.last ?? square;
     // A fast pointer skips squares, so fill everything on the straight line from the last one.
-    const [picks, ends] = [square.pick - drag.pick, square.end - drag.end];
+    const [picks, ends] = [square.pick - from.pick, square.end - from.end];
     const count = Math.max(Math.abs(picks), Math.abs(ends), 1);
     let { painting } = state;
     for (let i = 0; i <= count; i++) {
-      const [pick, end] = [drag.pick + Math.round((picks * i) / count), drag.end + Math.round((ends * i) / count)];
+      const [pick, end] = [from.pick + Math.round((picks * i) / count), from.end + Math.round((ends * i) / count)];
       if (painting.grid.warpUp(pick, end) !== drag.fill) painting = painting.with(pick, end, drag.fill);
     }
-    drag = { ...drag, ...square };
+    drag.last = square;
     state.cursor = square;
     if (painting === state.painting) return;
     state.painting = painting;
@@ -375,7 +376,7 @@ function setUpPainting(): void {
     if (!square || event.button !== 0) return;
     canvas.setPointerCapture(event.pointerId);
     remember();
-    drag = { fill: !state.painting.grid.warpUp(square.pick, square.end), ...square };
+    drag = { fill: !state.painting.grid.warpUp(square.pick, square.end) };
     stroke(event);
   });
   canvas.addEventListener("pointermove", stroke);

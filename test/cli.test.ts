@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { closeSync, existsSync, mkdtempSync, openSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, describe, test } from "node:test";
@@ -88,7 +88,7 @@ describe("the command line", { concurrency: 4 }, () => {
       assert.deepEqual([status, out], [2, ""], args.join(" "));
       assert.match(err, message);
     };
-    fails([], /Usage: heddle/);
+    fails([], /Usage: node src\/cli.ts/);
     fails(["weave", "x"], /no command called "weave"/);
     fails(["check"], /check needs a file/);
     fails(["check", "a", "b"], /takes one file, but was given 2/);
@@ -114,6 +114,14 @@ describe("the command line", { concurrency: 4 }, () => {
     assert.match(out, /tieup: +1\.\.4\n/);
   });
 
+  test("a full disk is explained", { skip: !existsSync("/dev/full") }, () => {
+    const full = openSync("/dev/full", "w");
+    const { status, stderr } = spawnSync(process.execPath, [CLI, "steps", join(folder, "twill.heddle")], { stdio: ["ignore", full, "pipe"], encoding: "utf8" });
+    closeSync(full);
+    assert.equal(status, 2);
+    assert.match(stderr, /^heddle: cannot write the answer: .*ENOSPC.*\n$/);
+  });
+
   test("a grid that needs too many shafts is refused, not written out", () => {
     // Each end is up on its own pick, so each needs its own shaft.
     const size = 1100;
@@ -124,7 +132,9 @@ describe("the command line", { concurrency: 4 }, () => {
   });
 
   test("says when only part of a cloth is drawn, and points a WIF file to the right command", () => {
-    assert.match(heddle(["show", "-"], `${TWILL} ends 240`).err, /Showing 120 of 240 ends/);
+    assert.match(heddle(["show", "-"], `${TWILL} ends 240`).err, /Showing 120 of 240 ends\. /);
+    assert.match(heddle(["draw", "-", "--view", "cloth"], `${TWILL} ends 240 picks 300`).err, /Showing 120 of 240 ends and 120 of 300 picks\. /);
+    assert.equal(heddle(["draw", "-", "--picks", "100"], `${TWILL} ends 40`).err, "");
     assert.equal(heddle(["show", "-"], TWILL).err, "");
     assert.match(heddle(["check", "-"], "[WIF]\nVersion=1.1").err, /is a WIF file; turn it into Heddle source first/);
   });
