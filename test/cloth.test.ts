@@ -128,16 +128,31 @@ describe("naming a structure", () => {
   ];
   for (const [text, name] of named) {
     test(`${name ?? "no name"}: ${text.replaceAll("\n", " ")}`, () => {
-      assert.equal(nameStructure(Grid.parse(text)), name);
+      assert.equal(nameStructure(smallestRepeat(Grid.parse(text))), name);
     });
   }
 
   test("a twill keeps its name wherever it starts", () => {
     const line = "###.#...";
     for (let start = 0; start < 8; start++) {
-      const grid = new Grid(8, 8, (p, e) => line[(p + e + start) % 8] === "#");
-      assert.equal(nameStructure(grid), "3/1/1/3 twill");
+      for (const direction of [1, 7]) {
+        const grid = new Grid(8, 8, (p, e) => line[(p * direction + e + start) % 8] === "#");
+        assert.equal(nameStructure(grid), "3/1/1/3 twill");
+      }
     }
+  });
+
+  test("a nearly plain cloth is looked at quickly", () => {
+    const start = performance.now();
+    const grid = new Grid(1999, 1999, (p, e) => p === 1998 && e === 1998);
+    assert.equal(nameStructure(grid), undefined);
+    assert.ok(performance.now() - start < 3000);
+  });
+
+  test("the smallest repeat is only as small as the tiling allows", () => {
+    const grid = new Grid(8, 8, (p, e) => (p + e) % 4 < 2);
+    const repeat = smallestRepeat(grid, { acrossEnds: true, acrossPicks: false });
+    assert.deepEqual([repeat.picks, repeat.ends], [8, 4]);
   });
 
   test("the smallest repeat is found inside a larger one", () => {
@@ -151,16 +166,23 @@ describe("plain weave on a threading", () => {
   const threaded = (...shafts: number[]) => makeDraft({ threading: sets(...shafts), lift: twill.lift });
 
   test("a straight threading weaves plain on odd against even", () => {
-    assert.deepEqual(tabbyShafts(twill, TILED), [[1, 3], [2, 4]]);
+    assert.deepEqual(tabbyShafts(twill), [[1, 3], [2, 4]]);
   });
 
   test("a threading that puts neighbours on alike shafts cannot", () => {
-    assert.equal(tabbyShafts(threaded(1, 1, 2, 2), TILED), undefined);
-    assert.equal(tabbyShafts(threaded(1, 2, 3), TILED), undefined);
+    assert.equal(tabbyShafts(threaded(1, 1, 2, 2)), undefined);
+    assert.equal(tabbyShafts(threaded(1, 2, 3)), undefined);
   });
 
   test("an odd number of ends is fine when it does not repeat", () => {
-    assert.deepEqual(tabbyShafts(threaded(1, 2, 3), { acrossEnds: false, acrossPicks: true }), [[1, 3], [2]]);
+    assert.deepEqual(tabbyShafts({ ...threaded(1, 2, 3), ends: 3 }), [[1, 3], [2]]);
+    assert.equal(tabbyShafts({ ...threaded(1, 2, 3), ends: 4 }), undefined);
+    assert.deepEqual(tabbyShafts({ ...threaded(1, 2, 1, 1), ends: 3 }), [[1], [2]]);
+  });
+
+  test("a shaft shared by neighbours does not matter if each has one of its own", () => {
+    const draft = makeDraft({ threading: sets([1, 3], [2, 3]), lift: twill.lift });
+    assert.deepEqual(tabbyShafts(draft), [[1], [2]]);
   });
 });
 
@@ -198,10 +220,50 @@ describe("the report", () => {
     assert.match(report.problems[0]!.message, /^8 warp floats are longer than 1; the longest is end 1 across 2 picks/);
   });
 
-  test("a cloth of one repeat does not wrap", () => {
+  test("a cloth of less than two repeats is looked at as it is", () => {
     const { tiling } = structureOf({ ...twill, ends: 4 });
     assert.deepEqual(tiling, { acrossEnds: false, acrossPicks: true });
+    assert.deepEqual(structureOf({ ...twill, picks: 7 }).tiling, { acrossEnds: true, acrossPicks: false });
+    assert.deepEqual(structureOf({ ...twill, picks: 8, ends: 8 }).tiling, TILED);
     assert.equal(structureOf({ ...twill, ends: 3 }).grid.ends, 3);
-    assert.equal(structureOf({ ...twill, ends: 5 }).grid.ends, 4);
+    assert.equal(structureOf({ ...twill, ends: 5 }).grid.ends, 5);
+    assert.equal(structureOf({ ...twill, ends: 8 }).grid.ends, 4);
+  });
+
+  test("floats of a finite cloth are those it really has", () => {
+    // The float of three only happens where one whole repeat meets another.
+    const lift = { kind: "plan", plan: sets([1, 2, 4], [2, 3], [1, 3], [3, 4]) } as const;
+    const draft = makeDraft({ threading: sets(1, 2, 3, 4), lift, maxFloat: 2 });
+    for (const ends of [4, 5, 6, 7, 8, 9, 12]) {
+      const whole = weave(draft, 40, ends);
+      const longest = Math.max(
+        ...[...findFloats(whole, { acrossEnds: false, acrossPicks: true })].filter((f) => f.thread === "pick").map((f) => f.length),
+      );
+      const { pickFace, pickBack } = check({ ...draft, ends }).longest;
+      assert.equal(Math.max(pickFace?.length ?? 0, pickBack?.length ?? 0), longest, `${ends} ends`);
+    }
+  });
+
+  test("a simple structure is named if there is a whole repeat of it", () => {
+    assert.equal(check({ ...twill, ends: 6, picks: 4 }).structure, "2/2 twill");
+    assert.equal(check({ ...twill, ends: 3 }).structure, undefined);
+  });
+
+  test("an uncaught thread is not also a long float", () => {
+    const loose = makeDraft({ threading: sets(3, 1, 2, 3), lift: { kind: "plan", plan: sets(1, 2) }, maxFloat: 1, picks: 2 });
+    const report = check(loose);
+    assert.deepEqual(report.problems.map((p) => p.message), ["ends 1 and 4 are never caught by the weft", "2 weft floats are longer than 1; the longest is pick 1 across 3 ends from end 3, on the face"]);
+    assert.equal(report.longest.endBack?.length, 1);
+  });
+
+  test("a thread lying between two cloths is loose but not uncaught", () => {
+    // Plain cloth above plain cloth, with a fifth pick between them.
+    const draft = makeDraft({
+      threading: sets(1, 3, 2, 4),
+      lift: { kind: "plan", plan: sets(1, [1, 2, 3], 2, [1, 2, 4], [1, 2]) },
+    });
+    const messages = check(draft).problems.map((p) => p.message);
+    assert.equal(messages[0], "pick 5 is not woven in, and can be pulled out");
+    assert.match(messages[1]!, /2 separate layers/);
   });
 });

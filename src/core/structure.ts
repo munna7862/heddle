@@ -1,7 +1,7 @@
 import { runs, type Run } from "./floats.ts";
 import { Grid } from "./grid.ts";
 import { gcd } from "./math.ts";
-import type { Draft, NumberSet } from "./draft.ts";
+import { numberSet, type Draft, type NumberSet } from "./draft.ts";
 import { TILED, type Tiling } from "./weave.ts";
 
 /** The smallest grid that tiles to make the same cloth. */
@@ -24,12 +24,12 @@ export function period(items: readonly string[]): number {
 
 /**
  * The everyday name of a simple structure, or nothing if it is not one of them.
+ * The grid has to be the smallest repeat of a cloth that tiles.
  *
  * All of these have the same rule: each pick is the one before it moved along by
  * a fixed step. A step of one gives a twill, and other steps give satins.
  */
-export function nameStructure(grid: Grid): string | undefined {
-  const repeat = smallestRepeat(grid);
+export function nameStructure(repeat: Grid): string | undefined {
   const n = repeat.ends;
   const basket = basketName(repeat);
   if (basket) return basket;
@@ -67,22 +67,24 @@ function basketName(repeat: Grid): string | undefined {
 }
 
 /** The step by which every pick is the one before it moved along, if there is one. */
-function steadyStep(grid: Grid): number | undefined {
-  const n = grid.ends;
-  for (let step = 1; step < n; step++) {
-    let holds = true;
-    for (let p = 0; p < grid.picks && holds; p++) {
-      const next = (p + 1) % grid.picks;
-      for (let e = 0; e < n && holds; e++) holds = grid.warpUp(next, (e + step) % n) === grid.warpUp(p, e);
-    }
-    if (holds) return step;
+function steadyStep(repeat: Grid): number | undefined {
+  const n = repeat.ends;
+  // Every pick would be the first one moved along, and the first one does not
+  // repeat within itself or this would not be the smallest repeat. So at most one
+  // step turns the first pick into the second, and only that one needs checking.
+  const second = repeat.rowKey(1 % repeat.picks);
+  const step = (second + second).indexOf(repeat.rowKey(0));
+  if (step <= 0) return undefined;
+  for (let p = 0; p < repeat.picks; p++) {
+    const next = (p + 1) % repeat.picks;
+    for (let e = 0; e < n; e++) if (repeat.warpUp(next, (e + step) % n) !== repeat.warpUp(p, e)) return undefined;
   }
-  return undefined;
+  return step;
 }
 
-/** A twill's overs and unders along one end, such as `2/2` or `3/1/1/3`. */
+/** A twill's overs and unders in the order of its shafts, such as `2/2` or `3/1/1/3`. */
 function twillRatio(repeat: Grid): string {
-  const line = runs(repeat.picks, (p) => repeat.warpUp(p, 0), true);
+  const line = runs(repeat.ends, (e) => repeat.warpUp(0, e), true);
   const fromOver = line[0]!.value ? line : [...line.slice(1), line[0]!];
   return largestRotation(fromOver.map((run) => run.length)).join("/");
 }
@@ -104,16 +106,19 @@ function largestRotation(counts: readonly number[]): readonly number[] {
  * Many patterned cloths need a plain weave pick between pattern picks, or a
  * plain weave hem, and not every threading can give one.
  */
-export function tabbyShafts(draft: Draft, tiling: Tiling): readonly [NumberSet, NumberSet] | undefined {
-  const { threading } = draft;
-  if (threading.length < 2 || (tiling.acrossEnds && threading.length % 2 === 1)) return undefined;
-  const odd = new Set<number>();
-  const even = new Set<number>();
-  for (const [i, shafts] of threading.entries()) {
-    if (shafts.length === 0) return undefined;
-    for (const shaft of shafts) (i % 2 === 0 ? odd : even).add(shaft);
-  }
-  if (threading.some((shafts) => shafts.some((shaft) => odd.has(shaft) && even.has(shaft)))) return undefined;
-  const sorted = (set: Set<number>): number[] => [...set].sort((a, b) => a - b);
-  return [sorted(odd), sorted(even)];
+export function tabbyShafts(draft: Draft): readonly [NumberSet, NumberSet] | undefined {
+  const ends = clothEnds(draft);
+  const sides = [new Set<number>(), new Set<number>()] as const;
+  for (const [i, shafts] of ends.entries()) for (const shaft of shafts) sides[i % 2 === 0 ? 0 : 1].add(shaft);
+  const [odd, even] = sides;
+  const lifts = [numberSet([...odd].filter((s) => !even.has(s))), numberSet([...even].filter((s) => !odd.has(s)))] as const;
+  // Every end needs a shaft that moves it without moving its neighbours.
+  const works = ends.every((shafts, i) => shafts.some((shaft) => lifts[i % 2 === 0 ? 0 : 1].includes(shaft)));
+  return works && ends.length > 1 ? lifts : undefined;
+}
+
+/** The ends to look at: the cloth itself if it is short, or enough repeats to come back to an odd end. */
+function clothEnds(draft: Draft): readonly NumberSet[] {
+  const { threading, ends = Infinity } = draft;
+  return ends <= threading.length ? threading.slice(0, ends) : [...threading, ...threading].slice(0, ends);
 }

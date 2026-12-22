@@ -80,7 +80,18 @@ export function numberSet(values: Iterable<number>): NumberSet {
 export function liftPlan(draft: Draft): NumberSet[] {
   const { lift } = draft;
   if (lift.kind === "plan") return [...lift.plan];
-  return lift.treadling.map((pressed) => numberSet(pressed.flatMap((t) => lift.tieup[t - 1] ?? [])));
+  // A repeated pick is the same object as the first one, so each is worked out once.
+  const known = new Map<NumberSet, NumberSet>();
+  return lift.treadling.map((pressed) => {
+    let moved = known.get(pressed);
+    if (!moved) {
+      const shafts = new Set<number>();
+      for (const treadle of pressed) for (const shaft of lift.tieup[treadle - 1] ?? []) shafts.add(shaft);
+      moved = numberSet(shafts);
+      known.set(pressed, moved);
+    }
+    return moved;
+  });
 }
 
 /** The item at `index` of a list that repeats forever. The list must not be empty. */
