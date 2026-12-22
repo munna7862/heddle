@@ -2,7 +2,7 @@ import { cycle, pickRepeat, type Colour, type Draft, type NumberSet } from "../c
 import { runs } from "../core/floats.ts";
 import { lcm } from "../core/math.ts";
 import { weave } from "../core/weave.ts";
-import { windowOf, type ViewOptions, type Window } from "./view.ts";
+import { clothWindow, windowOf, type ViewOptions, type Window } from "./view.ts";
 
 export interface SvgOptions extends ViewOptions {
   /** Width of one thread in the picture. */
@@ -74,13 +74,13 @@ export function drawDraft(draft: Draft, options: SvgOptions = {}): string {
   return svg(draft, "Draft", { left: -1, top: -1, width: width + 2, height: height + 2, cell }, body, view);
 }
 
-/** Draws the woven cloth in its own colours, seen from the front or the back. */
+/** Draws the woven cloth in its own colours, seen from the front or the back, with the first pick at the bottom. */
 export function drawCloth(draft: Draft, options: SvgOptions & { side?: "face" | "back" } = {}): string {
   const cell = options.cell ?? 10;
   const isBack = options.side === "back";
   // Turning the cloth over swaps left and right along with what is on top.
   const seen = isBack ? ({ ...options, firstEnd: options.firstEnd === "left" ? "right" : "left" } as const) : options;
-  const view = windowOf(draft, seen, 48);
+  const view = clothWindow(draft, seen);
   const grid = weave(draft, view.picks, view.ends);
   const warpShows = (row: number, column: number): boolean =>
     grid.warpUp(view.pickAt(row), view.endAt(column)) !== isBack;
@@ -230,7 +230,12 @@ function mix(colour: Colour, towards: Colour, share: number): Colour {
   return `#${part(1)}${part(3)}${part(5)}`;
 }
 
+/** Makes text safe to put in XML, leaving out the few characters that XML cannot hold at all. */
 export function escapeXml(text: string): string {
-  const safe = text.replace(/[^\t\n\r\x20-\ud7ff\ue000-\ufffd\u{10000}-\u{10ffff}]/gu, "");
-  return safe.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+  return escapeHtml(text.replace(/[^\t\n\r\x20-\ud7ff\ue000-\ufffd\u{10000}-\u{10ffff}]/gu, ""));
+}
+
+/** Makes text safe to put in HTML, without leaving anything out. */
+export function escapeHtml(text: string): string {
+  return text.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 }

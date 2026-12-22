@@ -39,12 +39,19 @@ const bundle = await build({
   // The banner tells anyone who opens the file where to find the source it was made from.
   banner: { js: "/* Built from playground/src by scripts/build-playground.ts. Do not edit. */" },
 });
-// A closing tag inside a string would end the script early.
-const script = `\n${bundle.outputFiles[0]!.text.replaceAll("</script", "<\\/script")}`;
+// These would end the script early, or hide its end. They can only be inside strings, where \x3C means the same.
+const script = `\n${bundle.outputFiles[0]!.text.replace(/<(?=\/script|script|!--)/gi, "\\x3C")}`;
 const hash = createHash("sha256").update(script).digest("base64");
 
 // The page may run this one script and nothing else, and may not talk to any server at all.
-const policy = `default-src 'none'; script-src 'sha256-${hash}'; style-src 'unsafe-inline'; img-src data:`;
+const policy = [
+  "default-src 'none'",
+  `script-src 'sha256-${hash}'`,
+  "style-src 'unsafe-inline'",
+  "img-src data:",
+  "base-uri 'none'",
+  "form-action 'none'",
+].join("; ");
 
 const html = read("playground/src/index.html")
   .replace("%CSP%", () => policy)

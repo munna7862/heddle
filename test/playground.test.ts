@@ -31,7 +31,7 @@ describe("colouring the source", () => {
   });
 
   test("never changes the text, whatever it is and wherever the mistakes are", () => {
-    const pieces = ["warp:", "indigo", "#abc", "// c", "\n", '"x"', '"', "<b>", "&", "(", "1..4", " ", "let", "é", "🧵", "treadling: 9"];
+    const pieces = ["warp:", "indigo", "#abc", "// c", "\n", '"x"', '"', "<b>", "&", "(", "1..4", " ", "let", "é", "🧵", "treadling: 9", "\u0001", "\f"];
     forRandomCases(2000, (random) => {
       const source = random.list(random.int(0, 25), () => random.pick(pieces)).join(random.pick(["", " "]));
       assert.equal(textOf(highlight(source, compile(source).diagnostics)), `${source}\n`);

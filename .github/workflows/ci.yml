@@ -30,6 +30,8 @@ jobs:
       - run: npm ci --ignore-scripts
       - run: npm run typecheck
       - run: npm test
+      # Building has to give the same files on every kind of computer.
+      - run: npm run build:check
 
   playground:
     runs-on: ubuntu-latest

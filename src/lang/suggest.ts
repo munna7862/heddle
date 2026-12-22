@@ -1,3 +1,25 @@
+/** Words that weavers use for something this language calls by another name. */
+export const OTHER_WORDS: ReadonlyMap<string, string> = new Map(
+  Object.entries({
+    harness: "shafts",
+    harnesses: "shafts",
+    frames: "shafts",
+    pedals: "treadles",
+    pedalling: "treadling",
+    "tie-up": "tieup",
+    "tie-ups": "tieup",
+    peg: "liftplan",
+    pegplan: "liftplan",
+    "lift-plan": "liftplan",
+    width: "ends",
+    length: "picks",
+    title: "draft",
+    name: "draft",
+    colors: "color",
+    colours: "colour",
+  }),
+);
+
 /** The candidate closest to a misspelt word, if one is close enough to be what was meant. */
 export function closest(word: string, candidates: Iterable<string>): string | undefined {
   const allowed = word.length <= 3 ? 1 : 2;

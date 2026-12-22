@@ -73,6 +73,26 @@ export function clothSize(draft: Draft): { ends: number; picks: number } {
   };
 }
 
+/** Which way the structure tiles: whether the last thread sits next to the first of a new repeat. */
+export interface Tiling {
+  readonly acrossEnds: boolean;
+  readonly acrossPicks: boolean;
+}
+
+/**
+ * How much of the cloth the checks have to look at.
+ *
+ * A draft is a repeat, so one repeat stands for the whole cloth. If the weaver
+ * asked for a cloth of less than two, then it is looked at as it is, since a
+ * float cannot run on into a repeat that is not there.
+ */
+export function pieceToCheck(draft: Draft): { ends: number; picks: number; tiling: Tiling } {
+  const [endRepeat, picksInRepeat] = [draft.threading.length, pickRepeat(draft)];
+  const { ends = Infinity, picks = Infinity } = draft;
+  const tiling = { acrossEnds: ends >= endRepeat * 2, acrossPicks: picks >= picksInRepeat * 2 };
+  return { ends: tiling.acrossEnds ? endRepeat : ends, picks: tiling.acrossPicks ? picksInRepeat : picks, tiling };
+}
+
 /** Sorts a list of numbers and drops repeats and zeros. */
 export function numberSet(values: Iterable<number>): NumberSet {
   return [...new Set(values)].filter((v) => v !== 0).sort((a, b) => a - b);

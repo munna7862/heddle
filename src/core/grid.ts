@@ -1,3 +1,5 @@
+import { MAX_CROSSINGS } from "./limits.ts";
+
 /**
  * A drawdown: which thread is on top at each crossing.
  *
@@ -26,6 +28,9 @@ export class Grid {
       .filter((row) => row.cells !== "");
     const width = rows[0]?.cells.length ?? 0;
     if (width === 0) throw new GridError("the grid is empty");
+    if (width * rows.length > MAX_CROSSINGS) {
+      throw new GridError(`the grid is ${rows.length} by ${width}, and the most is ${MAX_CROSSINGS.toLocaleString("en-US")} squares`);
+    }
     for (const { cells, line } of rows) {
       const bad = /[^#xX1.\-0]/.exec(cells);
       if (bad) {

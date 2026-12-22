@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { check } from "../src/core/checks.ts";
-import { clothSize, colourCounts, liftPlan } from "../src/core/draft.ts";
+import { check, describeCloth } from "../src/core/checks.ts";
+import { clothSize, colourCounts, liftPlan, type Draft } from "../src/core/draft.ts";
 import { findFloats } from "../src/core/floats.ts";
 import { Grid, GridError } from "../src/core/grid.ts";
 import { nameStructure, smallestRepeat, tabbyShafts } from "../src/core/structure.ts";
@@ -48,6 +48,7 @@ describe("weaving a draft", () => {
 
   test("the cloth is as big as it takes for structure and colours to meet", () => {
     assert.deepEqual(clothSize({ ...twill, warp: Array(6).fill("#000000") }), { ends: 12, picks: 4 });
+    assert.deepEqual(clothSize({ ...twill, weft: Array(6).fill("#ffffff") }), { ends: 4, picks: 12 });
     assert.deepEqual(clothSize({ ...twill, ends: 50, picks: 9 }), { ends: 50, picks: 9 });
   });
 
@@ -114,6 +115,7 @@ describe("naming a structure", () => {
     [".#.#\n#.#.", "plain weave"],
     ["##..\n##..\n..##\n..##", "2/2 basket weave"],
     ["#..#\n.##.\n.##.\n#..#", "2/2 basket weave"],
+    ["###...\n###...\n...###\n...###", "3/2 basket weave"],
     ["#.\n#.\n.#\n.#", "2/2 warp rib"],
     ["##..\n..##", "2/2 weft rib"],
     ["##.\n.##\n#.#", "2/1 twill"],
@@ -217,6 +219,42 @@ describe("the report", () => {
     assert.deepEqual(check({ ...double, layers: 2 }).problems, []);
     assert.match(check({ ...double, layers: 3 }).problems[0]!.help, /asks for 3/);
     assert.match(check({ ...twill, layers: 2 }).problems[0]!.message, /asks for 2 separate layers, but they are joined/);
+  });
+
+  test("threads that are all loose are not layers of cloth", () => {
+    const report = check(makeDraft({ threading: sets(1, 1), lift: { kind: "plan", plan: sets(1, 1) } }));
+    assert.deepEqual(report.problems.map((p) => p.kind), ["loose", "loose"]);
+    assert.equal(check(makeDraft({ threading: sets(1), lift: { kind: "plan", plan: sets(1) }, layers: 2 })).problems.length, 2);
+  });
+
+  test("says in a few words what became of the cloth", () => {
+    const double = makeDraft({
+      threading: sets(1, 2, 3, 4),
+      lift: { kind: "treadles", tieup: sets(1, [1, 2, 3], 3, [1, 3, 4]), treadling: sets(1, 2, 3, 4) },
+    });
+    const say = (draft: Draft): string => describeCloth(check(draft), draft);
+    assert.equal(say(twill), "holds together");
+    assert.equal(say(double), "does not hold together");
+    assert.equal(say({ ...double, layers: 2 }), "2 separate layers, as asked");
+    assert.equal(say({ ...double, layers: 2, maxFloat: 1 }), "2 separate layers, as asked");
+    assert.equal(say({ ...double, layers: 3 }), "does not hold together");
+  });
+
+  test("a float over the edge of the repeat comes with a hint", () => {
+    // A point twill written out in full, with an end added to finish it.
+    const full = makeDraft({ ...twill, threading: sets(1, 2, 3, 4, 3, 2, 1, 2, 3, 4, 3, 2, 1), maxFloat: 3 });
+    assert.match(check(full).problems[0]!.help, /if 13 ends is the whole cloth, add `ends 13`/);
+    assert.deepEqual(check({ ...full, ends: 13 }).problems, []);
+  });
+
+  test("the repeat is the draft's, whatever the size of the cloth, and colours can lengthen it", () => {
+    const striped = { ...twill, warp: ["#111111", "#111111", "#222222"] };
+    for (const size of [{}, { ends: 4, picks: 4 }, { ends: 7 }, { ends: 80, picks: 80 }]) {
+      const report = check({ ...striped, ...size });
+      assert.deepEqual(report.repeat, { ends: 4, picks: 4 });
+      assert.deepEqual(report.patternRepeat, { ends: 12, picks: 4 });
+      assert.equal(report.structure, "2/2 twill");
+    }
   });
 
   test("a loose end is called that, not a layer", () => {

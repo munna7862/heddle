@@ -5,11 +5,11 @@ A Heddle file describes one draft. This is a whole one:
 ```heddle
 draft "Rosepath"
 
-let rose = point(1..4)            // 1 2 3 4 3 2
+let rose = 1..4 1 4..2            // 1 2 3 4 1 4 3 2
 
-threading: rose * 4
+threading: rose
 tieup:     twill(2/2)
-treadling: rose * 4
+treadling: rose
 
 warp: indigo
 weft: cream
@@ -47,6 +47,22 @@ Everything else is optional. Each may appear once, except `note`, `colour` and
 
 If `ends` is left out, the cloth is as wide as it takes for the threading and the
 warp colours to finish a repeat together. `picks` works the same way.
+
+The threading and treadling are taken to be repeats, and the checks follow each
+float from the end of one into the start of the next. If you have written out the
+whole width, with its borders and edges, say so with `ends`, and the checks stop at
+the edges:
+
+```heddle
+threading: point(1..4) * 6 1          // 37 ends, the same from either side
+tieup:     twill(2/2)
+treadling: 1..4
+ends 37
+```
+
+`layers 2` is for two cloths woven with a shuttle each. Heddle does not know about
+shuttles, so it calls a tube or a double-width cloth two layers as well, though one
+shuttle going round joins them at the edge.
 
 ## Sequences
 
@@ -141,8 +157,16 @@ call       = name "(" argument { "," argument } ")"      (no space before the br
 argument   = operand "/" operand { "/" operand } | sequence
 ```
 
+## Pictures
+
+A draft is read from the top, so its picture has pick 1 at the top and end 1 on the
+right. Cloth grows upwards on the loom, so a picture of cloth has pick 1 at the
+bottom. The two are mirror images: a twill that leans one way in the draft leans the
+other way in the cloth. The picture of the cloth is what you will see on your loom.
+
 ## Limits
 
 A sequence may have at most 100,000 steps, shaft and treadle numbers go up to
-1,024, and one repeat may have at most 4,000,000 crossings. All are far beyond any
-loom, and they stop a slip of the finger from filling the computer's memory.
+1,024, and one repeat may have at most 4,000,000 crossings. That is far more than any
+shaft loom needs, though less than some jacquard looms can do. The limits stop
+a slip of the finger from filling the computer's memory.

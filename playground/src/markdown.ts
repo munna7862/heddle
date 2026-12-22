@@ -1,4 +1,4 @@
-import { escapeXml } from "../../src/io/svg.ts";
+import { escapeHtml } from "../../src/io/svg.ts";
 
 /**
  * Turns the instructions into HTML. This knows only the Markdown that
@@ -28,7 +28,7 @@ function table(lines: readonly string[]): string {
 }
 
 function inline(text: string): string {
-  return escapeXml(text)
+  return escapeHtml(text)
     .replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
     .replace(/`(.+?)`/g, "<code>$1</code>");
 }

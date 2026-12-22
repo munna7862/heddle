@@ -1,7 +1,7 @@
 import { clothSize, colourCounts, cycle, liftPlan, pickRepeat, type Colour, type Draft, type NumberSet } from "../core/draft.ts";
 import { check } from "../core/checks.ts";
 import { lcm } from "../core/math.ts";
-import { leadingRepeat } from "../core/repeat.ts";
+import { leadingRepeat, wholeRepeat } from "../core/repeat.ts";
 import { colourText } from "../lang/emit.ts";
 
 /** Writes the instructions for weaving a draft, in Markdown, in the order the work is done. */
@@ -12,8 +12,9 @@ export function writeSteps(draft: Draft): string {
 
   const loom = draft.lift.kind === "treadles" ? `${count(draft.shafts, "shaft")} and ${count(draft.treadles, "treadle")}` : count(draft.shafts, "shaft");
   out.push(`${count(ends, "end")} by ${count(picks, "pick")}, on ${loom} with a ${draft.shed} shed.`);
-  if (draft.ends === undefined || draft.picks === undefined) {
-    out.push("", "This is the smallest piece that shows the whole pattern. Add `ends` and `picks` to the draft to get instructions for a cloth of your own size.");
+  const unset = (["ends", "picks"] as const).filter((word) => draft[word] === undefined).map((word) => `\`${word}\``);
+  if (unset.length > 0) {
+    out.push("", `This is only as big as it takes to show the pattern. Add ${unset.join(" and ")} to the draft to choose the size of the cloth.`);
   }
   for (const note of draft.notes) out.push("", note);
 
@@ -44,10 +45,18 @@ export function writeSteps(draft: Draft): string {
   out.push(...colourTotals(draft.weft, picks, "pick"), "");
   if (tabby) {
     const verb = draft.shed === "rising" ? "raise" : "lower";
-    out.push(`For a plain weave hem, ${verb} ${shaftNames(tabby[0])}, then ${shaftNames(tabby[1])}, and repeat.`, "");
+    out.push(`For a plain weave hem, ${verb} ${shaftNames(tabby[0])}, then ${shaftNames(tabby[1])}, and repeat. ${hemTreadles(draft, tabby)}`.trim(), "");
   }
   out.push(...picksInOrder(draft, picks));
   return `${out.join("\n")}\n`;
+}
+
+/** Says which treadles weave the hem, since a tie-up for the pattern often has none that do. */
+function hemTreadles({ lift }: Draft, tabby: readonly [NumberSet, NumberSet]): string {
+  if (lift.kind === "plan") return "";
+  const [odd, even] = tabby.map((shafts) => lift.tieup.findIndex((tied) => tied.join() === shafts.join()) + 1);
+  if (odd && even) return `Those are treadles ${odd} and ${even}.`;
+  return "No pair of treadles is tied for this, so it takes two more, or a change to the tie-up.";
 }
 
 function picksInOrder(draft: Draft, picks: number): string[] {
@@ -80,7 +89,7 @@ function repeated(
   noun: "end" | "pick",
 ): string[] {
   const all = steps.slice(0, total);
-  const size = total > steps.length ? leadingRepeat([...all, ...steps]) : leadingRepeat(all);
+  const size = total > steps.length ? wholeRepeat(steps) : leadingRepeat(all);
   const group = all.slice(0, size);
   const times = Math.floor(total / size);
   const left = total % size;
@@ -107,7 +116,7 @@ function colourOrder(colours: readonly Colour[], total: number): string[] {
     }
     return runs.map(({ colour, length }) => `${length} ${colourText(colour)}`).join(", ");
   };
-  const size = leadingRepeat([...colours, ...colours]);
+  const size = wholeRepeat(colours);
   const times = Math.floor(total / size);
   const left = total % size;
   const group = colours.slice(0, size);

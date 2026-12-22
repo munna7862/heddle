@@ -35,7 +35,7 @@ export function join(values: readonly Value[], spans: readonly Span[]): Value {
     throw new SourceError(
       `this is made of ${values[odd]!.kind}, but the steps before it are ${first.kind}`,
       spans[odd]!,
-      "a sequence holds either numbers or colours",
+      "a sequence holds one or the other; to repeat a colour, write it as in indigo * 4",
     );
   }
   return withSteps(first, values.flatMap((value) => value.steps as Step<never>[]));

@@ -12,7 +12,7 @@ tells you whether it will hold together, and writes the instructions to weave it
 ```heddle
 draft "Rosepath"
 
-let rose = point(1..4)
+let rose = 1..4 1 4..2
 
 threading: rose
 tieup:     twill(2/2)
@@ -28,7 +28,7 @@ weft: madder
 </tr>
 </table>
 
-Looms were programmed with punched cards a century before computers were, and a
+Looms were programmed with punched cards more than a century before computers were, and a
 weaver's draft is still a program. It has repeats, named parts and parameters. It
 has bugs too: a thread that is never caught, or a cloth that looks perfect on the
 loom and comes off it as two separate cloths.
@@ -90,8 +90,8 @@ error: there is no shaft 5: this loom has 4
 | `steps` | Instructions for warping, threading, tying up and weaving |
 | `wif` | A WIF file, which other weaving software can open |
 | `import` | Heddle source from a WIF file |
-| `solve` | A drawn pattern of `#` and `.` turned into a draft on the fewest shafts |
-| `treadles` | A draft rewritten to press two treadles at a time, so that it needs fewer |
+| `solve` | A drawn pattern of `#` and `.` turned into a draft on the fewest shafts, with each end on one |
+| `treadles` | A draft rewritten to press up to two treadles at a time, if that saves any |
 
 Run `node src/cli.ts --help` for the options. Everything is in the library too:
 see [`src/index.ts`](src/index.ts).
@@ -116,8 +116,8 @@ maxfloat 3                                   // complain about anything longer
 ```
 
 The [language reference](docs/language.md) covers all of it in one page, and the
-[gallery](docs/gallery.md) has 18 traditional cloths to start from, including
-houndstooth, denim, damask, overshot and double weave.
+[gallery](docs/gallery.md) has 18 cloths to start from, including houndstooth, denim,
+damask, overshot and double weave.
 
 ## How it is built
 

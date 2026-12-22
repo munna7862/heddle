@@ -1,4 +1,4 @@
-import { escapeXml } from "../../src/io/svg.ts";
+import { escapeHtml } from "../../src/io/svg.ts";
 import { YARN_COLOURS } from "../../src/lang/colours.ts";
 import type { Diagnostic } from "../../src/lang/diagnostics.ts";
 import { tokenize, type Token } from "../../src/lang/lexer.ts";
@@ -59,7 +59,7 @@ export function highlight(source: string, diagnostics: readonly Diagnostic[]): s
       html += `${within ? "</span>" : ""}${fault ? `<span class="${fault.className}">` : ""}`;
       within = fault;
     }
-    let text = escapeXml(source.slice(start, end));
+    let text = escapeHtml(source.slice(start, end));
     if (piece) {
       const style = piece.colour ? ` style="--yarn:${piece.colour}"` : "";
       text = `<span class="${piece.className}"${style}>${text}</span>`;

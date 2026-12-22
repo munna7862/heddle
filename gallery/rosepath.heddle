@@ -1,7 +1,7 @@
 draft "Rosepath"
-note "A pointed threading, treadled the same way it is threaded."
+note "A point twill with an extra thread on shaft 1 at the turn, treadled the same way it is threaded."
 
-let rose = point(1..4)
+let rose = 1..4 1 4..2
 
 threading: rose
 tieup:     twill(2/2)

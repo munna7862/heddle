@@ -8,7 +8,7 @@ import { weave } from "../src/core/weave.ts";
 import { compile } from "../src/lang/compiler.ts";
 import { shorten, toSource } from "../src/lang/emit.ts";
 import { makeDraft, randomDraft, randomGrid, sets } from "./support/drafts.ts";
-import { forRandomCases } from "./support/random.ts";
+import { forRandomCases, Random } from "./support/random.ts";
 
 describe("from a drawdown to a draft", () => {
   test("weaves the same cloth", () => {
@@ -94,6 +94,29 @@ describe("fewest treadles", () => {
     assert.equal(proven, false);
     assert.deepEqual(liftPlan(draft), EXAMPLE);
   });
+
+  // Each of these once took from ten seconds to a minute.
+  const large: [string, () => NumberSet[]][] = [
+    ["lifts inside one another", () => Array.from({ length: 300 }, (_, i) => Array.from({ length: i + 1 }, (_, s) => s + 1))],
+    ["wide lifts that nearly match", () => {
+      const twill = (width: number): NumberSet[] =>
+        Array.from({ length: 1024 }, (_, i) => Array.from({ length: width }, (_, s) => ((i + s) % 1024) + 1).sort((a, b) => a - b));
+      return twill(512);
+    }],
+    ["thousands of different picks", () => {
+      const random = new Random(1);
+      return random.list(8000, () => Array.from({ length: 16 }, (_, s) => s + 1).filter(() => random.bool()));
+    }],
+  ];
+  for (const [name, lifts] of large) {
+    test(`stops in time for ${name}`, () => {
+      const draft = makeDraft({ threading: sets(1), lift: { kind: "plan", plan: lifts() } });
+      const start = performance.now();
+      const reduced = reduceTreadles(draft);
+      assert.ok(performance.now() - start < 6000, `took ${Math.round(performance.now() - start)} ms`);
+      assert.deepEqual(liftPlan(reduced.draft), liftPlan(draft));
+    });
+  }
 
   test("a large draft is answered in reasonable time", () => {
     const lifts = Array.from({ length: 60 }, (_, i) => Array.from({ length: 24 }, (_, s) => s + 1).filter((s) => (i * s * 7 + s * s) % 5 < 2));

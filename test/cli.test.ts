@@ -77,8 +77,8 @@ describe("the command line", { concurrency: 4 }, () => {
     assert.match(solved.err, /4 shafts and 4 treadles/);
     assert.equal(solved.out.split("\n")[0], "threading: 1..4");
     const fewer = heddle(["treadles", "-"], "threading: 1..4 tieup: 1+3 2+4 twill(2/2) treadling: 1..6");
-    assert.match(fewer.err, /4 treadles, from 6\. No fewer would do\./);
-    assert.match(heddle(["show", "-", "--left"], fewer.out).out, /^· · · ■/);
+    assert.match(fewer.err, /4 treadles, from 6\. No fewer would do, pressing at most two at a time\./);
+    assert.match(heddle(["show", "-", "--first-end", "left"], fewer.out).out, /^· · · ■/);
     assert.match(heddle(["steps", "-"], fewer.out).out, /^# Weaving instructions/);
   });
 
@@ -97,9 +97,47 @@ describe("the command line", { concurrency: 4 }, () => {
     fails(["check", "-", "--wat"], /--wat/);
     fails(["draw", "-", "--view", "side"], /--view is draft, cloth or back, not "side"/);
     fails(["draw", "-", "--ends", "0"], /--ends needs a number from 1 to 1000/);
+    fails(["draw", "-", "--ends", "1001"], /--ends needs a number from 1 to 1000, not "1001"/);
+    fails(["show", "-", "--first-pick", "left"], /--first-pick is top or bottom, not "left"/);
     fails(["draw", "-", "-o", join(folder, "no", "where.svg")], /cannot write/);
     fails(["import", "-"], /not a WIF file/);
     fails(["solve", "-"], /use # where the warp is on top/);
+  });
+
+  test("a reduction that saves nothing changes nothing", () => {
+    const already = heddle(["treadles", "-"], TWILL);
+    assert.match(already.err, /No change: 4 treadles is the fewest/);
+    // Three feet do more than two: with at most two pressed, this one gets worse.
+    const three = "threading: 1..4 tieup: 1..4 treadling: 1 1+2 1+2+3 1+3 2 2+3 2+3+4 3 3+4 4 1+4 2+4 1+2+4 1+3+4";
+    const { err, out } = heddle(["treadles", "-"], three);
+    assert.match(err, /No change: this has 4 treadles now, and pressing at most two at a time would take 6/);
+    assert.match(out, /tieup: +1\.\.4\n/);
+  });
+
+  test("a grid that needs too many shafts is refused, not written out", () => {
+    // Each end is up on its own pick, so each needs its own shaft.
+    const size = 1100;
+    const grid = Array.from({ length: size }, (_, p) => ".".repeat(p) + "#" + ".".repeat(size - p - 1)).join("\n");
+    const { status, out, err } = heddle(["solve", "-"], grid);
+    assert.deepEqual([status, out], [2, ""]);
+    assert.match(err, /needs 1,100 shafts, and the most is 1,024/);
+  });
+
+  test("says when only part of a cloth is drawn, and points a WIF file to the right command", () => {
+    assert.match(heddle(["show", "-"], `${TWILL} ends 240`).err, /Showing 120 of 240 ends/);
+    assert.equal(heddle(["show", "-"], TWILL).err, "");
+    assert.match(heddle(["check", "-"], "[WIF]\nVersion=1.1").err, /is a WIF file; turn it into Heddle source first/);
+  });
+
+  test("a flood of mistakes is cut short", () => {
+    const { err } = heddle(["check", "-"], "a:\n".repeat(500));
+    assert.equal(err.match(/^error:/gm)!.length, 20);
+    assert.match(err, /and 480 more/);
+  });
+
+  test("the cloth and its back can be shown here too", () => {
+    assert.match(heddle(["show", "-", "--view", "cloth"], TWILL).out, /▀/);
+    assert.notEqual(heddle(["show", "-", "--view", "back"], TWILL).out, heddle(["show", "-", "--view", "cloth"], TWILL).out);
   });
 
   test("help and version", () => {

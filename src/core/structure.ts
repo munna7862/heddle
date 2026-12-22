@@ -1,12 +1,13 @@
 import { runs, type Run } from "./floats.ts";
 import { Grid } from "./grid.ts";
 import { gcd } from "./math.ts";
-import { numberSet, type Draft, type NumberSet } from "./draft.ts";
+import { numberSet, type Draft, type NumberSet, type Tiling } from "./draft.ts";
 import { wholeRepeat } from "./repeat.ts";
-import { TILED, type Tiling } from "./weave.ts";
+import { TILED } from "./weave.ts";
 
 /** The smallest grid that tiles to make the same cloth. */
 export function smallestRepeat(grid: Grid, tiling: Tiling = TILED): Grid {
+  if (!tiling.acrossEnds && !tiling.acrossPicks) return grid;
   const columns = Array.from({ length: grid.ends }, (_, e) => grid.columnKey(e));
   const rows = Array.from({ length: grid.picks }, (_, p) => grid.rowKey(p));
   const ends = tiling.acrossEnds ? wholeRepeat(columns) : grid.ends;

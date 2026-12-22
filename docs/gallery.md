@@ -1,6 +1,6 @@
 # Gallery
 
-Traditional structures, each a few lines of Heddle. Click a name for its source.
+Most of these are traditional structures, and each is a few lines of Heddle. Click a name for its source. The pictures show the cloth as it lies on the loom, with the first pick at the bottom.
 
 ## [Advancing twill](../gallery/advancing-twill.heddle)
 
@@ -30,7 +30,7 @@ A 3/1 twill with its picks out of order, so no diagonal forms. It is sometimes c
 
 ![Satin damask](images/damask.svg)
 
-Blocks of satin on a ground of sateen, in one colour of thread. Where the warp covers the cloth it catches the light one way, and where the weft does, the other.
+Blocks of satin beside blocks of sateen. Damask is often woven in a single colour, and then the pattern shows only by how each block catches the light. Two close colours stand in for the light here.
 
 *10 shafts, repeat of 40 by 40*
 
@@ -38,7 +38,7 @@ Blocks of satin on a ground of sateen, in one colour of thread. Where the warp c
 
 ![Denim](images/denim.svg)
 
-A 3/1 twill with a coloured warp and a white weft. The warp covers the face, which is why jeans are pale inside.
+A 3/1 twill with a coloured warp and a white weft. The warp covers the face, which is why jeans are pale inside. Treadling downwards makes the lines lean to the right, as most jeans do.
 
 *4 shafts, 3/1 twill, repeat of 4 by 4*
 
@@ -46,7 +46,7 @@ A 3/1 twill with a coloured warp and a white weft. The warp covers the face, whi
 
 ![Double weave](images/double-weave.svg)
 
-Two plain cloths woven at once, one above the other, on only four shafts. Nothing joins them, and `layers 2` says that this is what the weaver wants.
+Two plain cloths woven at once, one above the other, on only four shafts. Nothing joins them, and `layers 2` says that this is what the weaver wants. Use one shuttle for each cloth: a single one would join them at the edges, into a tube or a cloth of double width.
 
 *4 shafts, repeat of 4 by 4*
 
@@ -64,7 +64,7 @@ This looks like an ordinary weave. Every thread goes over some and under others,
 
 ![Herringbone](images/herringbone.svg)
 
-A twill that turns back on itself. Skipping two shafts at each turn keeps the floats short and draws a clean line between the bones.
+A twill that turns back on itself. Skipping a shaft at each turn keeps the floats short and draws a clean line between the bones.
 
 *4 shafts, repeat of 24 by 4*
 
@@ -74,7 +74,7 @@ A twill that turns back on itself. Skipping two shafts at each turn keeps the fl
 
 A 2/2 twill with four dark and four light threads both ways. The teeth come from the colours meeting the twill.
 
-*4 shafts, 2/2 twill, repeat of 4 by 4*
+*4 shafts, 2/2 twill, repeat of 8 by 8*
 
 ## [Log cabin](../gallery/log-cabin.heddle)
 
@@ -82,7 +82,7 @@ A 2/2 twill with four dark and four light threads both ways. The teeth come from
 
 Plain weave and nothing else. The blocks come only from the order of the colours, which skips a beat where each block ends.
 
-*2 shafts, plain weave, repeat of 2 by 2*
+*2 shafts, plain weave, repeat of 24 by 24*
 
 ## [Overshot](../gallery/overshot.heddle)
 
@@ -104,9 +104,9 @@ Over one, under one. The simplest cloth there is, and the firmest.
 
 ![Rosepath](images/rosepath.svg)
 
-A pointed threading, treadled the same way it is threaded.
+A point twill with an extra thread on shaft 1 at the turn, treadled the same way it is threaded.
 
-*4 shafts, repeat of 6 by 6*
+*4 shafts, repeat of 8 by 8*
 
 ## [Five-shaft satin](../gallery/satin-5.heddle)
 
@@ -130,13 +130,13 @@ Light on dark on one side and dark on light on the other. Shafts 1 and 2 tie the
 
 A tartan is a 2/2 twill with the same stripes in the warp and the weft. This sett is made up, and belongs to no clan.
 
-*4 shafts, 2/2 twill, repeat of 4 by 4*
+*4 shafts, 2/2 twill, repeat of 372 by 372*
 
 ## [2/2 twill](../gallery/twill-2-2.heddle)
 
 ![2/2 twill](images/twill-2-2.svg)
 
-Over two, under two, and one step along each pick. Tweed, flannel and most suits.
+Over two, under two, and one step along each pick. Most tweed is woven this way.
 
 *4 shafts, 2/2 twill, repeat of 4 by 4*
 

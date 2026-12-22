@@ -6,7 +6,10 @@ import {
   check,
   colourCloth,
   compile,
+  clothSize,
+  describeCloth,
   describeFloat,
+  describeTabby,
   draftFromGrid,
   drawCloth,
   drawDraft,
@@ -15,13 +18,19 @@ import {
   GridError,
   readWif,
   reduceTreadles,
+  repeats,
   textDraft,
   toSource,
+  whyTooBig,
   WifError,
+  windowOf,
+  MAX_VIEW,
   writeSteps,
   writeWif,
+  type Diagnostic,
   type Draft,
   type Report,
+  type ViewOptions,
 } from "./index.ts";
 
 const HELP = `Heddle: a small language for designing woven cloth
@@ -35,16 +44,17 @@ Commands:
   steps     Write the instructions for weaving it
   wif       Write a WIF file for other weaving software
   import    Turn a WIF file into Heddle source
-  solve     Turn a grid of # and . into the draft that weaves it on the fewest shafts
-  treadles  Rewrite a draft to press two treadles at a time, so that it needs fewer
+  solve     Turn a grid of # and . into a draft on the fewest shafts, one for each end
+  treadles  Rewrite a draft to press up to two treadles at a time, if that saves any
 
 Options:
   -o, --output <file>   Write to a file instead of the screen
   --view <what>         For draw and show: draft, cloth or back (default: draft)
-  --ends <n>            For draw and show: how many ends to show
-  --picks <n>           For draw and show: how many picks to show
-  --left                For draw and show: put end 1 on the left
-  --up                  For draw and show: put pick 1 at the bottom
+  --ends <n>            For draw and show: how many ends to show, up to 1000
+  --picks <n>           For draw and show: how many picks to show, up to 1000
+  --first-end <side>    For draw and show: put end 1 on the right (default) or left
+  --first-pick <place>  For draw and show: put pick 1 at the top (default for a draft)
+                        or the bottom (default for cloth, as it is on the loom)
   --json                For check: report as JSON
   -h, --help            Show this help
   -v, --version         Show the version
@@ -61,8 +71,8 @@ const OPTIONS = {
   view: { type: "string" },
   ends: { type: "string" },
   picks: { type: "string" },
-  left: { type: "boolean" },
-  up: { type: "boolean" },
+  "first-end": { type: "string" },
+  "first-pick": { type: "string" },
   json: { type: "boolean" },
   help: { type: "boolean", short: "h" },
   version: { type: "boolean", short: "v" },
@@ -70,11 +80,13 @@ const OPTIONS = {
 
 type Options = ReturnType<typeof parseArgs<{ options: typeof OPTIONS; allowPositionals: true }>>["values"];
 
+const VIEW_OPTIONS = ["view", "ends", "picks", "first-end", "first-pick"] as const;
+
 /** Which options each command understands, so that a misplaced one is not silently ignored. */
 const COMMANDS: Record<string, { options: readonly (keyof Options)[]; run: (file: string, options: Options) => number }> = {
   check: { options: ["json"], run: runCheck },
-  show: { options: ["view", "ends", "picks", "left", "up"], run: runShow },
-  draw: { options: ["output", "view", "ends", "picks", "left", "up"], run: runDraw },
+  show: { options: VIEW_OPTIONS, run: runShow },
+  draw: { options: ["output", ...VIEW_OPTIONS], run: runDraw },
   steps: { options: ["output"], run: (file, options) => write(writeSteps(load(file)), options) },
   wif: { options: ["output"], run: (file, options) => write(writeWif(load(file)), options) },
   treadles: { options: ["output"], run: runTreadles },
@@ -112,14 +124,14 @@ function main(args: readonly string[]): number {
 // Commands
 
 function runCheck(file: string, options: Options): number {
-  const source = read(file);
+  const source = readSource(file);
   const { draft, diagnostics } = compile(source);
   const report = draft && check(draft);
   if (options.json) {
     process.stdout.write(`${JSON.stringify({ ok: report?.problems.length === 0, diagnostics, report: report ?? null }, null, 2)}\n`);
     return report?.problems.length === 0 ? 0 : 1;
   }
-  for (const diagnostic of diagnostics) process.stderr.write(`${formatDiagnostic(diagnostic, source, nameOf(file))}\n\n`);
+  complain(diagnostics, source, file);
   if (!draft || !report) return 1;
   process.stdout.write(describe(draft, report));
   return report.problems.length === 0 ? 0 : 1;
@@ -131,40 +143,58 @@ function describe(draft: Draft, report: Report): string {
   lines.push(draft.title || "Untitled draft", "");
   fact("Loom", `${draft.shafts} shafts, ${draft.lift.kind === "plan" ? "lift plan" : `${draft.treadles} treadles`}`);
   if (report.structure) fact("Structure", report.structure);
-  fact("Repeat", `${report.repeat.ends} ends by ${report.repeat.picks} picks`);
-  fact("Cloth", report.holdsTogether ? "holds together" : "does not hold together");
+  for (const [name, { ends, picks }] of repeats(report)) fact(name, `${ends} ends by ${picks} picks`);
+  fact("Cloth", describeCloth(report, draft));
   const { endFace, endBack, pickFace, pickBack } = report.longest;
   const longest = [endFace, endBack, pickFace, pickBack].filter((f) => f !== undefined).sort((a, b) => b.length - a.length)[0];
   if (longest) fact("Longest float", describeFloat(longest));
   fact("Face", `${Math.round(report.warpShare * 100)}% warp`);
-  fact("Plain weave", report.tabby ? `shafts ${report.tabby[0].join("+")} against ${report.tabby[1].join("+")}` : "not on this threading");
+  fact("Plain weave", report.tabby ? describeTabby(report.tabby) : "not on this threading");
   for (const problem of report.problems) lines.push("", `problem: ${problem.message}`, `  = help: ${problem.help}`);
   return `${lines.join("\n")}\n`;
 }
 
 function runShow(file: string, options: Options): number {
-  const draft = load(file);
-  const view = viewOptions(options);
-  const what = options.view ?? "draft";
-  if (what === "draft") process.stdout.write(textDraft(draft, view));
-  else if (what === "cloth") process.stdout.write(colourCloth(draft, view));
-  else throw new UsageError("show can only draw a draft or a cloth");
-  return 0;
+  return picture(file, options, textDraft, colourCloth);
 }
 
 function runDraw(file: string, options: Options): number {
-  const what = options.view ?? "draft";
-  const draw = { draft: drawDraft, cloth: drawCloth, back: (d: Draft, o: object) => drawCloth(d, { ...o, side: "back" }) }[what];
-  if (!draw) throw new UsageError(`--view is draft, cloth or back, not "${what}"`);
-  return write(draw(load(file), viewOptions(options)), options);
+  return picture(file, options, drawDraft, drawCloth);
+}
+
+function picture(
+  file: string,
+  options: Options,
+  asDraft: (draft: Draft, view: ViewOptions) => string,
+  asCloth: (draft: Draft, view: ViewOptions & { side: "face" | "back" }) => string,
+): number {
+  const what = oneOf(options, "view", ["draft", "cloth", "back"]) ?? "draft";
+  const view = viewOptions(options);
+  const draft = load(file);
+  const shown = windowOf(draft, view);
+  if (shown.isPart) {
+    const { ends, picks } = clothSize(draft);
+    process.stderr.write(`Showing ${shown.ends} of ${ends} ends and ${shown.picks} of ${picks} picks. Use --ends and --picks to change that.\n`);
+  }
+  return write(what === "draft" ? asDraft(draft, view) : asCloth(draft, { ...view, side: what === "back" ? "back" : "face" }), options);
 }
 
 function runTreadles(file: string, options: Options): number {
   const before = load(file);
   if (before.lift.kind === "plan") process.stderr.write("The lift plan is turned into a tie-up and treadling.\n");
   const { draft, proven } = reduceTreadles(before);
+  if (before.lift.kind === "treadles" && draft.treadles >= before.treadles) {
+    process.stderr.write(
+      draft.treadles > before.treadles
+        ? `No change: this has ${before.treadles} treadles now, and pressing at most two at a time would take ${draft.treadles}.\n`
+        : `No change: ${before.treadles} treadles is ${proven ? "" : "probably "}the fewest, pressing at most two at a time.\n`,
+    );
+    return write(toSource(before), options);
+  }
+  mustBeReadable(draft);
   const from = before.lift.kind === "plan" ? "" : `, from ${before.treadles}`;
-  process.stderr.write(`${draft.treadles} treadles${from}. ${proven ? "No fewer would do." : "There may be a way with fewer, but none was found in the time allowed."}\n`);
+  const doubt = proven ? "No fewer would do, pressing at most two at a time." : "There may be a way with fewer, but none was found in the time allowed.";
+  process.stderr.write(`${draft.treadles} treadles${from}. ${doubt}\n`);
   return write(toSource(draft), options);
 }
 
@@ -176,8 +206,15 @@ function runImport(file: string, options: Options): number {
 
 function runSolve(file: string, options: Options): number {
   const draft = draftFromGrid(Grid.parse(read(file)));
+  mustBeReadable(draft);
   process.stderr.write(`${draft.shafts} shafts and ${draft.treadles} treadles, pressing one at a time.\n`);
   return write(toSource(draft), options);
+}
+
+/** Makes sure that Heddle could read back what it is about to write. */
+function mustBeReadable(draft: Draft): void {
+  const reason = whyTooBig(draft);
+  if (reason) throw new UsageError(reason.message);
 }
 
 // Files and options
@@ -192,11 +229,27 @@ function read(file: string): string {
   }
 }
 
+function readSource(file: string): string {
+  const source = read(file);
+  if (/^\ufeff?\s*\[wif\]/i.test(source)) {
+    throw new UsageError(`${nameOf(file)} is a WIF file; turn it into Heddle source first, with: heddle import`);
+  }
+  return source;
+}
+
+function complain(diagnostics: readonly Diagnostic[], source: string, file: string): void {
+  const MOST = 20;
+  for (const diagnostic of diagnostics.slice(0, MOST)) {
+    process.stderr.write(`${formatDiagnostic(diagnostic, source, nameOf(file))}\n\n`);
+  }
+  if (diagnostics.length > MOST) process.stderr.write(`and ${diagnostics.length - MOST} more\n\n`);
+}
+
 /** Compiles a file, and stops here if it has errors. */
 function load(file: string): Draft {
-  const source = read(file);
+  const source = readSource(file);
   const { draft, diagnostics } = compile(source);
-  for (const diagnostic of diagnostics) process.stderr.write(`${formatDiagnostic(diagnostic, source, nameOf(file))}\n\n`);
+  complain(diagnostics, source, file);
   if (!draft) throw new Reported();
   return draft;
 }
@@ -205,7 +258,7 @@ function load(file: string): Draft {
 class Reported extends Error {}
 
 function write(text: string, options: Options): number {
-  if (options.output === undefined) {
+  if (options.output === undefined || options.output === "-") {
     process.stdout.write(text);
     return 0;
   }
@@ -218,21 +271,30 @@ function write(text: string, options: Options): number {
   return 0;
 }
 
-function viewOptions(options: Options) {
-  const number = (name: "ends" | "picks"): number | undefined => {
+function viewOptions(options: Options): ViewOptions {
+  const view: { -readonly [K in keyof ViewOptions]: ViewOptions[K] } = {};
+  for (const name of ["ends", "picks"] as const) {
     const text = options[name];
-    if (text === undefined) return undefined;
-    if (!/^[1-9]\d{0,3}$/.test(text)) throw new UsageError(`--${name} needs a number from 1 to 1000, not "${text}"`);
-    return Number(text);
-  };
-  const ends = number("ends");
-  const picks = number("picks");
-  return {
-    ...(ends === undefined ? {} : { ends }),
-    ...(picks === undefined ? {} : { picks }),
-    firstEnd: options.left ? "left" : "right",
-    firstPick: options.up ? "bottom" : "top",
-  } as const;
+    if (text === undefined) continue;
+    const number = /^\d{1,9}$/.test(text) ? Number(text) : 0;
+    if (number < 1 || number > MAX_VIEW) throw new UsageError(`--${name} needs a number from 1 to ${MAX_VIEW}, not "${text}"`);
+    view[name] = number;
+  }
+  const firstEnd = oneOf(options, "first-end", ["right", "left"]);
+  const firstPick = oneOf(options, "first-pick", ["top", "bottom"]);
+  if (firstEnd) view.firstEnd = firstEnd;
+  if (firstPick) view.firstPick = firstPick;
+  return view;
+}
+
+/** An option that has to be one of a few words. */
+function oneOf<T extends string>(options: Options, name: keyof Options, words: readonly T[]): T | undefined {
+  const given = options[name];
+  const word = words.find((w) => w === given);
+  if (given !== undefined && !word) {
+    throw new UsageError(`--${name} is ${words.slice(0, -1).join(", ")} or ${words.at(-1)}, not "${given}"`);
+  }
+  return word;
 }
 
 const nameOf = (file: string): string => (file === "-" ? "standard input" : basename(file));
@@ -252,5 +314,6 @@ try {
   process.exitCode = 2;
   if (error instanceof UsageError) process.stderr.write(`heddle: ${error.message}\nRun heddle --help to see what it can do.\n`);
   else if (error instanceof WifError || error instanceof GridError) process.stderr.write(`heddle: ${error.message}\n`);
-  else if (!(error instanceof Reported)) throw error;
+  // Anything else is a fault in Heddle itself, so show where it happened.
+  else if (!(error instanceof Reported)) console.error(error);
 }

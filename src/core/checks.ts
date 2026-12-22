@@ -1,9 +1,11 @@
-import { pickRepeat, type Draft, type NumberSet } from "./draft.ts";
+import { pickRepeat, type Draft, type NumberSet, type Tiling } from "./draft.ts";
 import { findFloats, type Float } from "./floats.ts";
 import type { Grid } from "./grid.ts";
+import { lcm } from "./math.ts";
+import { wholeRepeat } from "./repeat.ts";
 import { findLayers, type Layer } from "./layers.ts";
 import { nameStructure, smallestRepeat, tabbyShafts } from "./structure.ts";
-import { structureOf, weave, type Tiling } from "./weave.ts";
+import { structureOf, TILED, weave } from "./weave.ts";
 
 /** Something about the cloth that will disappoint the weaver. */
 export interface Problem {
@@ -27,8 +29,10 @@ export interface Report {
   readonly longest: LongestFloats;
   /** The everyday name of the structure, if it has one. */
   readonly structure: string | undefined;
-  /** The smallest repeat, which can be smaller than the draft's own. */
+  /** The smallest repeat of the weave, which can be smaller than the draft's own. */
   readonly repeat: { readonly ends: number; readonly picks: number };
+  /** The same with the colours, which can take longer to come round. */
+  readonly patternRepeat: { readonly ends: number; readonly picks: number };
   /** The share of the face that is warp, from 0 to 1. */
   readonly warpShare: number;
   /** The two sets of shafts that weave plain weave, if this threading allows it. */
@@ -41,17 +45,25 @@ export function check(draft: Draft): Report {
   const { grid, tiling } = structureOf(draft);
   const layers = findLayers(grid);
   const floats = surveyFloats(grid, tiling, draft.maxFloat ?? Infinity);
-  const repeat = smallestRepeat(grid, tiling);
-  const hasWholeRepeat = (draft.ends ?? Infinity) >= draft.threading.length && (draft.picks ?? Infinity) >= pickRepeat(draft);
+  // What the draft repeats does not depend on how much of it the weaver asked for.
+  const endRepeat = draft.threading.length;
+  const picksInRepeat = pickRepeat(draft);
+  const isOneRepeat = grid.ends === endRepeat && grid.picks === picksInRepeat;
+  const repeat = smallestRepeat(isOneRepeat ? grid : weave(draft), TILED);
+  const hasWholeRepeat = (draft.ends ?? Infinity) >= endRepeat && (draft.picks ?? Infinity) >= picksInRepeat;
   return {
     layers,
     holdsTogether: layers.length === 1,
     longest: floats.longest,
-    structure: hasWholeRepeat ? nameStructure(smallestRepeat(weave(draft))) : undefined,
+    structure: hasWholeRepeat ? nameStructure(repeat) : undefined,
     repeat: { ends: repeat.ends, picks: repeat.picks },
+    patternRepeat: {
+      ends: lcm(repeat.ends, wholeRepeat(draft.warp)),
+      picks: lcm(repeat.picks, wholeRepeat(draft.weft)),
+    },
     warpShare: warpShare(grid),
     tabby: tabbyShafts(draft),
-    problems: [...layerProblems(layers, grid, draft.layers ?? 1), ...floatProblems(floats, draft.maxFloat)],
+    problems: [...layerProblems(layers, grid, draft.layers ?? 1), ...floatProblems(floats, draft, grid)],
   };
 }
 
@@ -115,7 +127,7 @@ function layerProblems(layers: readonly Layer[], grid: Grid, expected: number): 
   }
   if (cloths.length === expected) return problems;
   if (cloths.length <= 1) {
-    if (expected > 1) {
+    if (expected > 1 && cloths.length === 1) {
       problems.push({
         kind: "layers",
         message: `the draft asks for ${expected} separate layers, but they are joined into one cloth`,
@@ -137,7 +149,8 @@ function layerProblems(layers: readonly Layer[], grid: Grid, expected: number): 
   return problems;
 }
 
-function floatProblems({ longest, tooLong }: FloatSurvey, limit: number | undefined): Problem[] {
+function floatProblems({ longest, tooLong }: FloatSurvey, draft: Draft, grid: Grid): Problem[] {
+  const limit = draft.maxFloat;
   if (limit === undefined) return [];
   const found: [number, Float | undefined][] = [
     [tooLong.end, longerOf(longest.endFace, longest.endBack)],
@@ -146,12 +159,17 @@ function floatProblems({ longest, tooLong }: FloatSurvey, limit: number | undefi
   return found.flatMap(([count, worst]) => {
     if (count === 0 || !worst) return [];
     const kind = worst.thread === "end" ? "warp" : "weft";
+    // A float over the edge of the repeat is not there if the weaver meant the repeat to be the whole cloth.
+    const [size, across] = worst.thread === "end" ? [grid.picks, "picks"] : ([grid.ends, "ends"] as const);
+    const isOverEdge = worst.start + worst.length - 1 > size;
     const amount = count === 1 ? `one ${kind} float is` : `${count} ${kind} floats are`;
     return [
       {
         kind: "float" as const,
         message: `${amount} longer than ${limit}; the longest is ${describeFloat(worst)}`,
-        help: "a long float snags; change the tie-up, or add plain weave picks between pattern picks",
+        help: isOverEdge
+          ? `it runs from one repeat into the next; if ${size} ${across} is the whole cloth, add \`${across} ${size}\``
+          : "a long float snags; change the tie-up, or add plain weave picks between pattern picks",
       },
     ];
   });
@@ -176,4 +194,28 @@ function threads(kind: "end" | "pick", numbers: readonly number[]): string {
   if (numbers.length === 1) return `${kind} ${numbers[0]}`;
   if (numbers.length <= SHOWN) return `${kind}s ${numbers.slice(0, -1).join(", ")} and ${numbers.at(-1)}`;
   return `${kind}s ${numbers.slice(0, SHOWN).join(", ")} and ${numbers.length - SHOWN} more`;
+}
+
+/** What became of the cloth as a whole, in a few words. */
+export function describeCloth(report: Report, draft: Draft): string {
+  if (report.holdsTogether) return "holds together";
+  if (draft.layers !== undefined && !report.problems.some(({ kind }) => kind !== "float")) {
+    return `${draft.layers} separate layers, as asked`;
+  }
+  return "does not hold together";
+}
+
+/** The repeat of the weave, and that of the whole pattern if the colours make it bigger. */
+export function repeats({ repeat, patternRepeat }: Report): [string, { ends: number; picks: number }][] {
+  const isSame = repeat.ends === patternRepeat.ends && repeat.picks === patternRepeat.picks;
+  return isSame ? [["Repeat", repeat]] : [["Weave repeat", repeat], ["With colours", patternRepeat]];
+}
+
+/** Which shafts weave plain weave, in a few words. */
+export function describeTabby(tabby: Report["tabby"]): string {
+  if (!tabby) return "not on this threading";
+  const MOST = 16;
+  const name = (shafts: NumberSet): string =>
+    shafts.length > MOST ? `${shafts.slice(0, MOST).join("+")} and ${shafts.length - MOST} more` : shafts.join("+");
+  return `shafts ${name(tabby[0])} against ${name(tabby[1])}`;
 }
