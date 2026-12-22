@@ -133,8 +133,11 @@ describe("the playground", () => {
     await page.click("[data-tab=loom]");
     assert.equal(await page.textContent("#pick-count"), "Pick 1 of 8");
     assert.equal(await page.textContent("#pick-press"), "Press 1");
+    const place = await page.locator("#pick-next").boundingBox();
     await page.click("#pick-next");
     await page.click("#pick-next");
+    // A weaver presses this hundreds of times, so it must not move.
+    assert.deepEqual(await page.locator("#pick-next").boundingBox(), place);
     assert.equal(await page.textContent("#pick-press"), "Press 3");
     assert.match((await page.textContent("#pick-lift"))!, /black weft\. This raises shafts 3, 4\./);
     await shoot("loom");
