@@ -2,10 +2,11 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { liftPlan, type Draft, type NumberSet } from "../src/core/draft.ts";
 import { Grid } from "../src/core/grid.ts";
+import { leadingRepeat } from "../src/core/repeat.ts";
 import { draftFromGrid, reduceTreadles } from "../src/core/solve.ts";
 import { weave } from "../src/core/weave.ts";
 import { compile } from "../src/lang/compiler.ts";
-import { leadingRepeat, shorten, toSource } from "../src/lang/emit.ts";
+import { shorten, toSource } from "../src/lang/emit.ts";
 import { makeDraft, randomDraft, randomGrid, sets } from "./support/drafts.ts";
 import { forRandomCases } from "./support/random.ts";
 

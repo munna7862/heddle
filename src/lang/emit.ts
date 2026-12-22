@@ -1,4 +1,5 @@
 import { DEFAULT_WARP, DEFAULT_WEFT, type Colour, type Draft, type NumberSet } from "../core/draft.ts";
+import { wholeRepeat } from "../core/repeat.ts";
 import { YARN_COLOURS } from "./colours.ts";
 
 const LINE_WIDTH = 78;
@@ -101,27 +102,6 @@ export function shorten(steps: readonly string[]): string {
 function bracketed(steps: readonly string[]): string {
   const text = shorten(steps);
   return text.includes(" ") ? `(${text})` : text;
-}
-
-/** The size of the smallest group that makes up all the steps by repeating. */
-function wholeRepeat(steps: readonly string[]): number {
-  const period = leadingRepeat(steps);
-  return steps.length % period === 0 ? period : steps.length;
-}
-
-/**
- * The smallest number of steps after which a list starts again from the
- * beginning, even if it stops partway through. This is the failure function of
- * Knuth, Morris and Pratt, which looks at each step only a few times.
- */
-export function leadingRepeat(items: readonly unknown[]): number {
-  const matched = [0];
-  for (let i = 1; i < items.length; i++) {
-    let length = matched[i - 1]!;
-    while (length > 0 && items[i] !== items[length]) length = matched[length - 1]!;
-    matched.push(items[i] === items[length] ? length + 1 : 0);
-  }
-  return items.length - matched.at(-1)!;
 }
 
 /** Writes there-and-back steps with `point` or `mirror`, if that is what they are. */

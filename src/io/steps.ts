@@ -1,0 +1,143 @@
+import { clothSize, colourCounts, cycle, liftPlan, pickRepeat, type Colour, type Draft, type NumberSet } from "../core/draft.ts";
+import { check } from "../core/checks.ts";
+import { lcm } from "../core/math.ts";
+import { leadingRepeat } from "../core/repeat.ts";
+import { colourText } from "../lang/emit.ts";
+
+/** Writes the instructions for weaving a draft, in Markdown, in the order the work is done. */
+export function writeSteps(draft: Draft): string {
+  const { ends, picks } = clothSize(draft);
+  const { problems, tabby } = check(draft);
+  const out: string[] = [`# ${draft.title || "Weaving instructions"}`, ""];
+
+  const loom = draft.lift.kind === "treadles" ? `${count(draft.shafts, "shaft")} and ${count(draft.treadles, "treadle")}` : count(draft.shafts, "shaft");
+  out.push(`${count(ends, "end")} by ${count(picks, "pick")}, on ${loom} with a ${draft.shed} shed.`);
+  for (const note of draft.notes) out.push("", note);
+
+  if (problems.length > 0) {
+    out.push("", "## Before you start", "");
+    for (const { message, help } of problems) out.push(`- **${capital(message)}.** ${capital(help)}.`);
+  }
+
+  out.push("", "## 1. Wind the warp", "");
+  out.push(...colourTotals(draft.warp, ends, "end"));
+  if (new Set(draft.warp).size > 1) out.push("", "In order, starting from end 1:", "", ...colourOrder(draft.warp, ends));
+
+  out.push("", "## 2. Thread the heddles", "");
+  const heddles = heddleCounts(draft, ends);
+  out.push("| Shaft | Heddles |", "| ---: | ---: |");
+  for (let shaft = 1; shaft <= draft.shafts; shaft++) out.push(`| ${shaft} | ${heddles.get(shaft) ?? 0} |`);
+  out.push("", "The shaft for each end, starting from end 1 at the right:", "");
+  const threading = draft.threading.map((set) => setText(set));
+  out.push(...repeated(threading, ends, (steps) => [inFours(steps)], "end"));
+
+  let step = 3;
+  if (draft.lift.kind === "treadles") {
+    out.push("", `## ${step++}. Tie up the treadles`, "", "| Treadle | Shafts |", "| ---: | --- |");
+    draft.lift.tieup.forEach((shafts, i) => out.push(`| ${i + 1} | ${shafts.length > 0 ? list(shafts) : "none"} |`));
+  }
+
+  out.push("", `## ${step}. Weave`, "");
+  out.push(...colourTotals(draft.weft, picks, "pick"), "");
+  if (tabby) {
+    const [odd, even] = tabby.map((shafts) => list(shafts));
+    const verb = draft.shed === "rising" ? "raise" : "lower";
+    out.push(`For a plain weave hem, ${verb} ${shaftsWord(tabby[0])} ${odd}, then ${shaftsWord(tabby[1])} ${even}, and repeat.`, "");
+  }
+  out.push(...picksInOrder(draft, picks));
+  return `${out.join("\n")}\n`;
+}
+
+function picksInOrder(draft: Draft, picks: number): string[] {
+  const { lift } = draft;
+  const lifts = liftPlan(draft);
+  const size = Math.min(picks, lcm(pickRepeat(draft), draft.weft.length));
+  const hasColours = new Set(draft.weft).size > 1;
+  const rows = Array.from({ length: size }, (_, p) => {
+    const colour = hasColours ? ` ${colourText(cycle(draft.weft, p))} |` : "";
+    const shafts = cycle(lifts, p);
+    const moved = ` ${shafts.length > 0 ? list(shafts) : "none"} |`;
+    if (lift.kind === "plan") return `${moved}${colour}`;
+    const pressed = cycle(lift.treadling, p);
+    return ` ${pressed.length > 0 ? pressed.join(" and ") : "none"} |${moved}${colour}`;
+  });
+  const verb = draft.shed === "rising" ? "Raises" : "Lowers";
+  const columns = [...(lift.kind === "treadles" ? ["Press", verb] : [verb.slice(0, -1)]), ...(hasColours ? ["Colour"] : [])];
+  const heading = [`| Pick | ${columns.join(" | ")} |`, `| ---: |${" --- |".repeat(columns.length)}`];
+  return repeated(rows, picks, (steps, from) => [...heading, ...steps.map((row, i) => `| ${from + i + 1} |${row}`)], "pick");
+}
+
+/**
+ * Says each repeated thing once: the repeat, how many times to do it, and
+ * whatever is left over at the end.
+ */
+function repeated(
+  steps: readonly string[],
+  total: number,
+  show: (steps: readonly string[], from: number) => string[],
+  noun: "end" | "pick",
+): string[] {
+  const all = steps.slice(0, total);
+  const size = total > steps.length ? leadingRepeat([...all, ...steps]) : leadingRepeat(all);
+  const group = all.slice(0, size);
+  const times = Math.floor(total / size);
+  const left = total % size;
+  if (times <= 1 && left === 0) return show(group, 0);
+  if (times <= 1) return show(Array.from({ length: total }, (_, i) => cycle(group, i)), 0);
+  const verb = noun === "end" ? "Thread" : "Weave";
+  const lines = [`${verb} these ${count(size, noun)} ${times} times:`, "", ...show(group, 0)];
+  if (left > 0) lines.push("", `Then the first ${left === 1 ? noun : count(left, noun)} of them once more.`);
+  return lines;
+}
+
+function colourTotals(colours: readonly Colour[], total: number, noun: string): string[] {
+  return [...colourCounts(colours, total)].map(([colour, n]) => `- ${colourText(colour)}: ${count(n, noun)}`);
+}
+
+/** The colours in order as `4 indigo, 2 cream`, with a repeat said once. */
+function colourOrder(colours: readonly Colour[], total: number): string[] {
+  const stripes = (from: readonly Colour[]): string => {
+    const runs: { colour: Colour; length: number }[] = [];
+    for (const colour of from) {
+      const last = runs.at(-1);
+      if (last?.colour === colour) last.length++;
+      else runs.push({ colour, length: 1 });
+    }
+    return runs.map(({ colour, length }) => `${length} ${colourText(colour)}`).join(", ");
+  };
+  const size = leadingRepeat([...colours, ...colours]);
+  const times = Math.floor(total / size);
+  const left = total % size;
+  const group = colours.slice(0, size);
+  if (times <= 1) return [`- ${stripes(Array.from({ length: total }, (_, i) => cycle(colours, i)))}`];
+  const lines = [`- ${times} times: ${stripes(group)}`];
+  if (left > 0) lines.push(`- then: ${stripes(group.slice(0, left))}`);
+  return lines;
+}
+
+function heddleCounts(draft: Draft, ends: number): Map<number, number> {
+  const counts = new Map<number, number>();
+  for (let e = 0; e < ends; e++) {
+    for (const shaft of cycle(draft.threading, e)) counts.set(shaft, (counts.get(shaft) ?? 0) + 1);
+  }
+  return counts;
+}
+
+function setText(set: NumberSet): string {
+  return set.length === 0 ? "none" : set.join("+");
+}
+
+/** Groups steps in fours, which is how most weavers thread and check their work. */
+function inFours(steps: readonly string[]): string {
+  const groups: string[] = [];
+  for (let i = 0; i < steps.length; i += 4) groups.push(steps.slice(i, i + 4).join(" "));
+  return `\`${groups.join(" · ")}\``;
+}
+
+const list = (numbers: readonly number[]): string => numbers.join(", ");
+const shaftsWord = (shafts: readonly number[]): string => (shafts.length === 1 ? "shaft" : "shafts");
+const capital = (text: string): string => text[0]!.toUpperCase() + text.slice(1);
+
+function count(n: number, noun: string): string {
+  return `${n.toLocaleString("en-US")} ${noun}${n === 1 ? "" : "s"}`;
+}

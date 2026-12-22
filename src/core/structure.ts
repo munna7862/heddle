@@ -2,24 +2,16 @@ import { runs, type Run } from "./floats.ts";
 import { Grid } from "./grid.ts";
 import { gcd } from "./math.ts";
 import { numberSet, type Draft, type NumberSet } from "./draft.ts";
+import { wholeRepeat } from "./repeat.ts";
 import { TILED, type Tiling } from "./weave.ts";
 
 /** The smallest grid that tiles to make the same cloth. */
 export function smallestRepeat(grid: Grid, tiling: Tiling = TILED): Grid {
   const columns = Array.from({ length: grid.ends }, (_, e) => grid.columnKey(e));
   const rows = Array.from({ length: grid.picks }, (_, p) => grid.rowKey(p));
-  const ends = tiling.acrossEnds ? period(columns) : grid.ends;
-  const picks = tiling.acrossPicks ? period(rows) : grid.picks;
+  const ends = tiling.acrossEnds ? wholeRepeat(columns) : grid.ends;
+  const picks = tiling.acrossPicks ? wholeRepeat(rows) : grid.picks;
   return new Grid(picks, ends, (p, e) => grid.warpUp(p, e));
-}
-
-/** The smallest number that divides the list's length and after which the list repeats. */
-export function period(items: readonly string[]): number {
-  const n = items.length;
-  for (let size = 1; size < n; size++) {
-    if (n % size === 0 && items.every((item, i) => item === items[i % size])) return size;
-  }
-  return n;
 }
 
 /**
