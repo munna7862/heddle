@@ -21,6 +21,7 @@ import {
   writeWif,
   type Diagnostic,
   type Draft,
+  type Layer,
   type Report,
 } from "../../src/index.ts";
 import { cycle } from "../../src/core/draft.ts";
@@ -28,7 +29,8 @@ import { smallestRepeat } from "../../src/core/structure.ts";
 import { shaftNames } from "../../src/io/steps.ts";
 import { colourText } from "../../src/lang/emit.ts";
 import { highlight } from "./highlight.ts";
-import { renderMarkdown } from "./markdown.ts";
+import { colourLayers, describeColours } from "./layer-colours.ts";
+import { renderMarkdown, renderReference } from "./markdown.ts";
 import { LARGEST, Painting, SMALLEST } from "./painting.ts";
 
 function element<T extends HTMLElement>(id: string, type: new () => T): T {
@@ -48,7 +50,7 @@ const extent = element("extent", HTMLSelectElement);
 const steps = element("steps", HTMLElement);
 const canvas = element("canvas", HTMLDivElement);
 
-type Tab = "cloth" | "back" | "draft" | "steps" | "loom" | "paint";
+type Tab = "cloth" | "back" | "draft" | "steps" | "loom" | "paint" | "help";
 const PANELS: Record<Tab, string> = {
   cloth: "panel-picture",
   back: "panel-picture",
@@ -56,6 +58,7 @@ const PANELS: Record<Tab, string> = {
   steps: "panel-steps",
   loom: "panel-loom",
   paint: "panel-paint",
+  help: "panel-help",
 };
 
 /** A whole cloth can be enormous, and a picture of this many threads is as much as a browser likes. */
@@ -64,6 +67,8 @@ const LARGEST_PICTURE = 300;
 const state = {
   /** The last draft that worked, which the pictures show even while there is a mistake. */
   draft: undefined as Draft | undefined,
+  /** Its layers, from the top one down. */
+  layers: [] as readonly Layer[],
   /** Whether what is written now is that draft. */
   isCurrent: false,
   tab: "cloth" as Tab,
@@ -111,8 +116,9 @@ function update(): void {
   showMessages(diagnostics, report);
   facts.replaceChildren(...(draft && report ? describe(draft, report) : []));
   state.isCurrent = Boolean(draft);
-  if (draft) {
+  if (draft && report) {
     state.draft = draft;
+    state.layers = report.layers;
     drawSelvedge(draft);
   }
   showTab();
@@ -186,12 +192,12 @@ function showTab(): void {
   }
   document.body.dataset["view"] = tab;
   for (const id of new Set(Object.values(PANELS))) element(id, HTMLDivElement).hidden = id !== PANELS[tab];
-  element("stale", HTMLDivElement).hidden = state.isCurrent || !draft || tab === "paint";
+  element("stale", HTMLDivElement).hidden = state.isCurrent || !draft || tab === "paint" || tab === "help";
   // Until something works, there is nothing for these to do.
   for (const id of ["pick-back", "pick-next", "pick-restart", "paint-copy"]) element(id, HTMLButtonElement).disabled = !draft;
   if (!draft) element("pick-count", HTMLParagraphElement).textContent = "There is no working draft to weave yet.";
   if (tab === "paint") return showPainting();
-  if (!draft) return;
+  if (!draft || tab === "help") return;
   if (tab === "steps") showSteps(draft);
   else if (tab === "loom") showPick(draft);
   else showPicture(draft, tab);
@@ -210,12 +216,17 @@ function chooseTab(tab: Tab): void {
 function showPicture(draft: Draft, view: "cloth" | "back" | "draft"): void {
   const options = extentOptions(draft);
   picture.className = view === "draft" ? "is-draft" : "";
-  picture.innerHTML = view === "draft" ? drawDraft(draft, options) : drawCloth(draft, { ...options, side: view === "back" ? "back" : "face" });
+  const canColour = view !== "draft" && state.layers.length > 1;
+  const isColoured = canColour && element("layers", HTMLInputElement).checked;
+  element("layers-choice", HTMLLabelElement).hidden = !canColour;
+  const cloth = isColoured ? colourLayers(draft, state.layers) : draft;
+  picture.innerHTML = view === "draft" ? drawDraft(draft, options) : drawCloth(cloth, { ...options, side: view === "back" ? "back" : "face" });
   readout.textContent = {
-    cloth: "Pick 1 is at the bottom, as on the loom. Point at the cloth to see which threads cross.",
+    cloth: isColoured ? "" : "Pick 1 is at the bottom, as on the loom. Point at the cloth to see which threads cross.",
     back: "The cloth turned over, so end 1 is on the left.",
     draft: "Read from the top right. The cloth itself grows upwards, so it is the mirror image of this.",
   }[view];
+  if (isColoured) readout.textContent += ` ${describeColours(state.layers)}`;
   const { part } = clothWindow(draft, options);
   if (part) readout.textContent += ` This shows ${part}.`;
 }
@@ -462,8 +473,8 @@ function replaceSource(text: string): void {
   source.setSelectionRange(0, 0);
   source.scrollTop = 0;
   memory.write("source", source.value);
-  // The painting is a cloth of its own, so from there nothing new would be seen.
-  if (state.tab === "paint") chooseTab("cloth");
+  // The painting is a cloth of its own and the help is only words, so from there nothing new would be seen.
+  if (state.tab === "paint" || state.tab === "help") chooseTab("cloth");
   update();
   // Typing goes on from where it was. On a phone, leaving it in the text would open the keyboard over the cloth.
   if (!(focused instanceof HTMLElement) || focused === document.body) return;
@@ -625,6 +636,8 @@ function setUp(): void {
     });
   }
   extent.addEventListener("change", showTab);
+  element("layers", HTMLInputElement).addEventListener("change", showTab);
+  element("help", HTMLElement).innerHTML = renderReference(REFERENCE);
   picture.addEventListener("pointermove", readCrossing);
   picture.addEventListener("pointerdown", readCrossing);
   onClick("print", () => window.print());

@@ -33,6 +33,9 @@ export function audit(page: Page): Promise<string[]> {
       return channels(getComputedStyle(document.documentElement).colorScheme.includes("dark") ? "#121212" : "#fff").slice(0, 3);
     };
 
+    const page = document.documentElement;
+    if (page.scrollWidth > page.clientWidth) troubles.push(`the page is ${page.scrollWidth - page.clientWidth}px wider than the window`);
+
     for (const el of document.querySelectorAll("body *")) {
       const ownText = [...el.childNodes].some((node) => node.nodeType === 3 && node.textContent!.trim() !== "");
       if (!isShown(el) || el.closest("svg, script, option") || !ownText) continue;

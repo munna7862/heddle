@@ -15,6 +15,23 @@ warp: indigo
 weft: cream
 ```
 
+## If you have not woven before
+
+Cloth is made of **ends**, the threads that are stretched on the loom, and **picks**,
+the threads that go across them, one after another. Each end passes through one of a
+few frames called **shafts**. When some of the shafts go up, the ends on them go up
+too, and the next pick passes under those ends and over all the others.
+
+So three lists make the pattern. `threading` says which shaft each end is on. `tieup`
+says which shafts each pedal moves, and a pedal is called a **treadle**. `treadling`
+says which treadle to press for each pick. To see what one of them does, change
+`twill(2/2)` to `twill(3/1)` in the example above, and look at the cloth again.
+
+A **float** is where a thread passes over or under several others without being
+caught. Long ones snag, and a thread that is never caught falls out.
+
+## Writing it down
+
 Line breaks and spaces only separate things. `//` starts a comment that runs to
 the end of the line.
 

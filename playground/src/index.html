@@ -62,6 +62,7 @@
           <button type="button" role="tab" data-tab="steps">Steps</button>
           <button type="button" role="tab" data-tab="loom">Weave</button>
           <button type="button" role="tab" data-tab="paint">Paint</button>
+          <button type="button" role="tab" data-tab="help">Help</button>
         </div>
         <div id="stale" hidden>This is the last version that worked.</div>
 
@@ -76,6 +77,7 @@
                 <option value="whole">Whole cloth</option>
               </select>
             </label>
+            <label id="layers-choice" class="check" hidden><input type="checkbox" id="layers" /> Colour each layer</label>
           </div>
           <div id="picture"></div>
           <p id="readout"></p>
@@ -83,7 +85,7 @@
 
         <div id="panel-steps" class="panel" role="tabpanel" tabindex="0" hidden>
           <div class="bar"><button type="button" id="print">Print</button></div>
-          <article id="steps"></article>
+          <article id="steps" class="words"></article>
         </div>
 
         <div id="panel-loom" class="panel" role="tabpanel" tabindex="0" hidden>
@@ -101,6 +103,10 @@
             <p class="hint">The arrow keys work too, and your place is kept when you close the page.</p>
             <div id="pick-picture"></div>
           </div>
+        </div>
+
+        <div id="panel-help" class="panel" role="tabpanel" tabindex="0" hidden>
+          <article id="help" class="words"></article>
         </div>
 
         <div id="panel-paint" class="panel" role="tabpanel" tabindex="0" hidden>

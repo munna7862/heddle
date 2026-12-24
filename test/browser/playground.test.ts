@@ -148,6 +148,49 @@ describe("the playground", () => {
     noFaults();
   });
 
+  test("a cloth in layers can be shown with a colour for each", async () => {
+    const strokes = (): Promise<string[]> =>
+      page.$$eval("#picture svg path", (paths) => [...new Set(paths.map((path) => path.getAttribute("stroke")!))]);
+    assert.ok(await page.isHidden("#layers"));
+    await page.selectOption("#examples", "falls-apart");
+    const plain = await strokes();
+    await page.check("#layers");
+    const isColoured = async (): Promise<boolean> => {
+      const found = await strokes();
+      return found.includes("#b8434a") && found.includes("#5b93c4");
+    };
+    assert.ok(await isColoured());
+    assert.match((await page.textContent("#readout"))!, /from the top down: red, blue/);
+    await shoot("layers");
+    await page.click("[data-tab=draft]");
+    assert.ok(await page.isHidden("#layers"));
+    await page.click("[data-tab=back]");
+    assert.ok(await isColoured());
+    assert.match((await page.textContent("#readout"))!, /turned over.*red, blue/);
+    await page.uncheck("#layers");
+    await page.click("[data-tab=cloth]");
+    assert.deepEqual(await strokes(), plain);
+    // A cloth in one piece has nothing to tell apart.
+    await page.check("#layers");
+    await page.selectOption("#examples", "rosepath");
+    assert.ok(await page.isHidden("#layers"));
+    assert.ok(!(await isColoured()));
+    noFaults();
+  });
+
+  test("the help holds the language reference, with nothing to download", async () => {
+    await page.click("[data-tab=help]");
+    assert.equal(await page.textContent("#help h1"), "The Heddle language");
+    assert.ok((await page.locator("#help table").count()) >= 3);
+    const headings = await page.locator("#help h2").allTextContents();
+    assert.ok(headings.includes("Pictures") && headings.includes("Limits") && !headings.includes("Grammar"));
+    await shoot("help");
+    // Something to look at takes you to where it can be seen.
+    await page.selectOption("#examples", "denim");
+    assert.ok(await page.isVisible("#picture svg"));
+    noFaults();
+  });
+
   test("shows a cloth of a chosen size at that size", async () => {
     await write("threading: 1..4 tieup: twill(2/2) treadling: 1..4 ends 10 picks 6");
     assert.match((await page.textContent("#picture svg title"))!, /10 ends by 6 picks/);
@@ -348,13 +391,13 @@ describe("the playground", () => {
     noFaults();
   });
 
-  for (const [device, width, height] of [["desktop", 1360, 900], ["small laptop", 1024, 700], ["phone", 390, 844]] as const) {
+  for (const [device, width, height] of [["desktop", 1360, 900], ["small laptop", 1024, 700], ["phone", 390, 844], ["narrowest phone", 320, 640]] as const) {
     for (const colorScheme of ["light", "dark"] as const) {
       test(`is easy to read and use on a ${device}, ${colorScheme}`, async () => {
         const view = await open({ viewport: { width, height }, colorScheme });
         await view.selectOption("#examples", "overshot");
         const troubles: string[] = [];
-        for (const tab of ["cloth", "back", "draft", "steps", "loom", "paint"]) {
+        for (const tab of ["cloth", "back", "draft", "steps", "loom", "paint", "help"]) {
           await view.click(`[data-tab=${tab}]`);
           troubles.push(...(await audit(view)).map((trouble) => `${tab}: ${trouble}`));
           if (colorScheme === "light") console.log(`${device}, ${tab}\n${await layout(view)}\n`);
