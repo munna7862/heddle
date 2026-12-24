@@ -17,7 +17,8 @@ interface Piece {
 export function highlight(source: string, diagnostics: readonly Diagnostic[]): string {
   const { tokens } = tokenize(source);
   const defined = definedColours(tokens);
-  const pieces = tokens.flatMap((token): Piece[] => {
+  const other = otherNames(tokens);
+  const pieces = tokens.flatMap((token, i): Piece[] => {
     const { start, end } = token.span;
     switch (token.kind) {
       case "statement":
@@ -29,6 +30,7 @@ export function highlight(source: string, diagnostics: readonly Diagnostic[]): s
       case "colour":
         return [{ start, end, className: "t-colour", colour: token.colour }];
       case "name": {
+        if (other.has(i)) return [];
         const colour = defined.get(token.name) ?? YARN_COLOURS.get(token.name);
         return colour ? [{ start, end, className: "t-colour", colour }] : [];
       }
@@ -79,6 +81,38 @@ function definedColours(tokens: readonly Token[]): Map<string, string> {
     if (defines && name?.kind === "name" && colour?.kind === "colour") colours.set(name.name, colour.colour);
   });
   return colours;
+}
+
+/**
+ * The places where a name is the weaver's own and not a yarn, though it may be
+ * spelt like one: `rose` is a colour until someone writes `let rose = 1..4`.
+ */
+function otherNames(tokens: readonly Token[]): Set<number> {
+  const places = new Set<number>();
+  const defined = new Set<string>();
+  /** The name being defined, which is not in use until its own statement is over, and the blanks it has. */
+  let current: string | undefined;
+  let blanks = new Set<string>();
+  tokens.forEach((token, i) => {
+    if (token.kind === "statement") {
+      if (current) defined.add(current);
+      [current, blanks] = [undefined, new Set()];
+      const name = tokens[i + 1];
+      if (token.word !== "let" || name?.kind !== "name") return;
+      current = name.name;
+      places.add(i + 1);
+      const isMark = (at: number, symbol: string): boolean => {
+        const mark = tokens[at];
+        return mark?.kind === "symbol" && mark.symbol === symbol;
+      };
+      for (let at = i + 3; isMark(i + 2, "(") && at < tokens.length && !isMark(at - 1, ")"); at += 2) {
+        const blank = tokens[at];
+        if (blank?.kind !== "name") break;
+        blanks.add(blank.name);
+      }
+    } else if (token.kind === "name" && (defined.has(token.name) || blanks.has(token.name))) places.add(i);
+  });
+  return places;
 }
 
 /** Comments are not tokens, so they are looked for in the gaps between them. */

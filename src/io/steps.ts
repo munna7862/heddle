@@ -178,7 +178,7 @@ function inRows(steps: readonly string[]): string[] {
 const list = (numbers: readonly number[]): string => numbers.join(", ");
 const capital = (text: string): string => text[0]!.toUpperCase() + text.slice(1);
 
-function shaftNames(shafts: readonly number[]): string {
+export function shaftNames(shafts: readonly number[]): string {
   if (shafts.length === 1) return `shaft ${shafts[0]}`;
   return `shafts ${list(shafts.slice(0, -1))} and ${shafts.at(-1)}`;
 }

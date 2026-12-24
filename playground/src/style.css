@@ -45,6 +45,11 @@ body {
   margin: 0;
 }
 
+/* Keeps the page from shifting sideways when one view is taller than the window and the next is not. */
+html {
+  overflow-y: scroll;
+}
+
 body {
   min-height: 100vh;
   display: flex;
@@ -96,6 +101,21 @@ header p {
   margin-left: auto;
 }
 
+/* A list and the button that goes with it stay on one line, and the list gives way. */
+.pair {
+  display: flex;
+  gap: 12px;
+  min-width: 0;
+}
+.pair .field,
+.pair select {
+  min-width: 0;
+}
+.pair .field span,
+.pair button {
+  flex: none;
+}
+
 .field {
   display: inline-flex;
   align-items: center;
@@ -132,6 +152,12 @@ button {
 button:hover,
 select:hover {
   border-color: var(--soft);
+}
+
+button:disabled {
+  border-color: var(--line);
+  opacity: 0.45;
+  cursor: default;
 }
 
 button.main {
@@ -268,6 +294,9 @@ main {
 }
 #messages button:hover .where {
   text-decoration: underline;
+}
+#messages code {
+  font: 0.9em var(--code);
 }
 #messages .where {
   color: var(--madder);
@@ -478,6 +507,13 @@ body.dropping main {
   .actions {
     margin-left: 0;
   }
+  /*
+   * While weaving, the next step comes first and the text can wait. The Tab key still goes through the
+   * text first. Moving the parts about in the page itself would lose the place of whoever uses it.
+   */
+  [data-view="loom"] .seeing {
+    order: -1;
+  }
   .editor {
     height: 300px;
   }
@@ -492,6 +528,21 @@ body.dropping main {
 }
 
 @media (max-width: 520px) {
+  .actions {
+    width: 100%;
+  }
+  .pair {
+    flex: 1 1 100%;
+  }
+  .pair .field,
+  .pair select {
+    flex: 1;
+    max-width: none;
+  }
+  .tabs button {
+    flex: 1 0 auto;
+    padding: 4px 6px;
+  }
   .painting {
     grid-template-columns: minmax(0, 1fr);
   }

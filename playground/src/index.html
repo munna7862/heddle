@@ -17,22 +17,26 @@
       <h1>Heddle</h1>
       <p>Write a pattern, see the cloth.</p>
       <div class="actions">
-        <label class="field">
-          <span>Example</span>
-          <select id="examples"></select>
-        </label>
-        <button type="button" id="open">Open…</button>
-        <label class="field">
-          <span>Save as</span>
-          <select id="save-as">
-            <option value="heddle">Heddle source</option>
-            <option value="wif">WIF, for other weaving software</option>
-            <option value="cloth">Picture of the cloth (SVG)</option>
-            <option value="draft">Picture of the draft (SVG)</option>
-            <option value="steps">Instructions (Markdown)</option>
-          </select>
-        </label>
-        <button type="button" id="save">Save</button>
+        <div class="pair">
+          <label class="field">
+            <span>Example</span>
+            <select id="examples"></select>
+          </label>
+          <button type="button" id="open">Open…</button>
+        </div>
+        <div class="pair">
+          <label class="field">
+            <span>Save as</span>
+            <select id="save-as">
+              <option value="heddle">Heddle source</option>
+              <option value="wif">WIF, for other weaving software</option>
+              <option value="cloth">Picture of the cloth (SVG)</option>
+              <option value="draft">Picture of the draft (SVG)</option>
+              <option value="steps">Instructions (Markdown)</option>
+            </select>
+          </label>
+          <button type="button" id="save">Save</button>
+        </div>
         <input type="file" id="file" accept=".heddle,.wif,.txt" hidden />
       </div>
     </header>
@@ -55,8 +59,8 @@
           <button type="button" role="tab" data-tab="cloth">Cloth</button>
           <button type="button" role="tab" data-tab="back">Back</button>
           <button type="button" role="tab" data-tab="draft">Draft</button>
-          <button type="button" role="tab" data-tab="steps">Instructions</button>
-          <button type="button" role="tab" data-tab="loom">At the loom</button>
+          <button type="button" role="tab" data-tab="steps">Steps</button>
+          <button type="button" role="tab" data-tab="loom">Weave</button>
           <button type="button" role="tab" data-tab="paint">Paint</button>
         </div>
         <div id="stale" hidden>This is the last version that worked.</div>
@@ -100,7 +104,7 @@
         </div>
 
         <div id="panel-paint" class="panel" role="tabpanel" tabindex="0" hidden>
-          <p class="hint">Fill the squares where the warp should be on top. Heddle works out how to thread the loom for it.</p>
+          <p class="hint">Fill the squares where the warp should be on top. Pick 1 is at the bottom, as on the loom. Heddle works out how to thread it.</p>
           <div class="bar">
             <label class="field"><span>Ends</span><input type="number" id="paint-ends" min="2" max="40" /></label>
             <label class="field"><span>Picks</span><input type="number" id="paint-picks" min="2" max="40" /></label>
@@ -110,7 +114,7 @@
             <button type="button" id="paint-clear">Clear</button>
           </div>
           <div class="painting">
-            <div id="canvas" role="application" tabindex="0" aria-label="Drawdown. Move with the arrow keys and press space to fill or empty a square."></div>
+            <div id="canvas" role="application" tabindex="0" aria-label="The cloth, with pick 1 at the bottom. Move with the arrow keys and press space to fill or empty a square."></div>
             <div>
               <div id="paint-preview"></div>
               <p id="paint-answer" role="status"></p>

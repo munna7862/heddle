@@ -63,6 +63,11 @@ describe("the playground", () => {
     assert.equal(await verdict(), "One mistake to put right");
     assert.match((await page.textContent("#messages"))!, /line 3, column 12 Treadle 5 is not in the tie-up, which has 4/);
     assert.equal(await page.textContent("#highlight .t-error"), "1..5");
+    // What was typed is shown as it was typed, not dressed up as the start of a sentence.
+    await write("threading: 1..4\ntieup: twil(2/2)\ntreadling: 1..4");
+    assert.match((await page.textContent("#messages"))!, /column 8 twil is not defined ?Did you mean twill\?/);
+    assert.deepEqual(await page.locator("#messages code").allTextContents(), ["twil", "twill"]);
+    await write("threading: 1..4\ntieup: twill(2/2)\ntreadling: 1..5\n");
     assert.ok(await page.isVisible("#stale"));
     assert.ok(await page.isVisible("#picture svg"));
     await shoot("mistake");
@@ -182,7 +187,11 @@ describe("the playground", () => {
     // Starting again with a mistake on the page, there is no picture yet, but painting still works.
     await page.reload();
     assert.match((await verdict())!, /mistake/);
+    await page.click("[data-tab=loom]");
+    assert.match((await page.textContent("#pick-count"))!, /no working draft/);
+    assert.ok(await page.isDisabled("#pick-next"));
     await page.click("[data-tab=paint]");
+    assert.ok(await page.isDisabled("#paint-copy"));
     assert.ok(await page.isVisible("#canvas svg"));
     noFaults();
   });
@@ -201,20 +210,29 @@ describe("the playground", () => {
   test("weaving along keeps the place", async () => {
     await page.selectOption("#examples", "houndstooth");
     await page.click("[data-tab=loom]");
-    assert.equal(await page.textContent("#pick-count"), "Pick 1 of 8");
+    assert.equal(await page.textContent("#pick-count"), "Pick 1, which is 1 of 8 in the repeat");
     assert.equal(await page.textContent("#pick-press"), "Press 1");
+    assert.ok(await page.isDisabled("#pick-back"));
+    // Having come with the pointer, the arrow keys weave at once.
+    await page.keyboard.press("ArrowRight");
+    assert.equal(await page.textContent("#pick-press"), "Press 2");
+    await page.keyboard.press("ArrowLeft");
     const place = await page.locator("#pick-next").boundingBox();
     await page.click("#pick-next");
     await page.click("#pick-next");
     // A weaver presses this hundreds of times, so it must not move.
     assert.deepEqual(await page.locator("#pick-next").boundingBox(), place);
     assert.equal(await page.textContent("#pick-press"), "Press 3");
-    assert.match((await page.textContent("#pick-lift"))!, /black weft\. This raises shafts 3, 4\./);
+    assert.match((await page.textContent("#pick-lift"))!, /^Black weft\. This raises shafts 3 and 4\./);
     await shoot("loom");
     await page.reload();
-    assert.equal(await page.textContent("#pick-count"), "Pick 3 of 8");
+    assert.equal(await page.textContent("#pick-count"), "Pick 3, which is 3 of 8 in the repeat");
+    // With no length chosen, the weaving goes on into the next repeat.
+    for (let i = 0; i < 6; i++) await page.click("#pick-next");
+    assert.equal(await page.textContent("#pick-count"), "Pick 9, which is 1 of 8 in the repeat");
+    assert.equal(await page.textContent("#pick-press"), "Press 1");
     await page.click("#pick-restart");
-    assert.equal(await page.textContent("#pick-count"), "Pick 1 of 8");
+    assert.equal(await page.textContent("#pick-count"), "Pick 1, which is 1 of 8 in the repeat");
     noFaults();
   });
 
@@ -225,23 +243,55 @@ describe("the playground", () => {
     await page.fill("#paint-picks", "4");
     await page.keyboard.press("Tab");
     await page.click("#paint-clear");
-    assert.match((await page.textContent("#paint-answer"))!, /1 shaft and 1 treadle\. But ends 1, 2, 3 and 4 are never caught/);
+    assert.match((await page.textContent("#paint-answer"))!, /^Fill some squares/);
     const box = (await page.locator("#canvas svg").boundingBox())!;
     const cell = box.width / 4;
-    const at = (column: number, row: number): [number, number] => [box.x + cell * (column + 0.5), box.y + cell * (row + 0.5)];
+    // Pick 1 is at the bottom.
+    const at = (column: number, pick: number): [number, number] => [box.x + cell * (column + 0.5), box.y + cell * (3 - pick + 0.5)];
     // One stroke across two squares, then two more squares by keyboard and the rest by pointer.
     await page.mouse.move(...at(3, 0));
     await page.mouse.down();
     await page.mouse.move(...at(2, 0), { steps: 5 });
     await page.mouse.up();
-    for (const [column, row] of [[2, 1], [1, 1], [1, 2], [0, 2], [0, 3]] as const) await page.mouse.click(...at(column, row));
+    for (const [column, pick] of [[2, 1], [1, 1], [1, 2], [0, 2], [0, 3]] as const) await page.mouse.click(...at(column, pick));
     await page.focus("#canvas");
+    // Up is up: one pick higher and back down again.
+    await page.keyboard.press("ArrowDown");
+    assert.match((await page.getAttribute("#canvas", "aria-label"))!, /pick 3:/);
+    await page.keyboard.press("ArrowUp");
+    assert.match((await page.getAttribute("#canvas", "aria-label"))!, /pick 4:/);
     await page.keyboard.press("ArrowLeft");
     await page.keyboard.press("Space");
     await shoot("paint");
     assert.equal(await page.textContent("#paint-answer"), "This needs 4 shafts and 4 treadles. The cloth holds together.");
+    // The first square is in the bottom right corner.
+    assert.match(await page.innerHTML("#canvas"), /d="M3 3h/);
     await page.click("#paint-use");
+    assert.equal(await page.getAttribute("[data-tab=cloth]", "aria-selected"), "true");
     assert.match(await page.inputValue("#source"), /threading: 1\.\.4\ntieup: +1\+2 2\+3 3\+4 1\+4\ntreadling: 1\.\.4/);
+    noFaults();
+  });
+
+  test("choosing an example shows its cloth, even from the painting", async () => {
+    await page.click("[data-tab=paint]");
+    await page.selectOption("#examples", "waffle");
+    assert.match((await page.textContent("#picture svg title"))!, /Cloth of Waffle/);
+    assert.ok(await page.isVisible("#picture svg"));
+    noFaults();
+  });
+
+  test("on a phone the loom comes first, and changing tabs never loses the tabs", async () => {
+    const phone = await open({ viewport: { width: 390, height: 844 } });
+    const topOf = async (selector: string): Promise<number> => (await phone.locator(selector).boundingBox())!.y;
+    await phone.locator(".tabs").scrollIntoViewIfNeeded();
+    await phone.click("[data-tab=loom]");
+    assert.ok((await topOf(".seeing")) < (await topOf(".writing")));
+    await phone.evaluate(() => scrollTo(0, 0));
+    assert.ok((await topOf("#pick-next")) + 48 < 844, "the next step can be reached without scrolling");
+    await shoot("phone-loom", phone);
+    // The text comes back above the tabs, which would push them out of sight if the page did not move along.
+    await phone.click("[data-tab=cloth]");
+    assert.ok((await topOf(".seeing")) > 0 && (await topOf("#picture")) < 700);
     noFaults();
   });
 
@@ -294,7 +344,7 @@ describe("the playground", () => {
     await page.waitForTimeout(500);
     assert.match((await page.textContent("#messages"))!, /a rising shed is assumed/);
     await page.setInputFiles("#file", { name: "bad.wif", mimeType: "text/plain", buffer: Buffer.from("nonsense") });
-    await page.waitForFunction(() => document.querySelector("#messages")!.textContent!.includes("cannot be read"));
+    await page.waitForFunction(() => document.querySelector("#messages")!.textContent!.includes("bad.wif cannot be read"));
     noFaults();
   });
 
@@ -320,10 +370,16 @@ describe("the playground", () => {
   test("fits a phone, and has a dark side", async () => {
     const phone = await open({ viewport: { width: 390, height: 844 }, colorScheme: "dark" });
     const overflow = await phone.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
-    assert.equal(overflow, 0);
+    assert.ok(overflow <= 0);
     await shoot("phone-dark", phone);
     await phone.click("[data-tab=paint]");
-    assert.equal(await phone.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), 0);
+    assert.ok(await phone.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth));
+    // Every tab can be seen, and each button is beside its list.
+    assert.ok(await phone.$eval(".tabs", (tabs) => tabs.scrollWidth <= tabs.clientWidth));
+    for (const [list, button] of [["#examples", "#open"], ["#save-as", "#save"]] as const) {
+      const [a, b] = [(await phone.locator(list).boundingBox())!, (await phone.locator(button).boundingBox())!];
+      assert.ok(Math.abs(a.y - b.y) < 2 && a.x + a.width < b.x, `${button} is beside ${list}`);
+    }
     await shoot("phone-paint", phone);
     const dark = await open({ colorScheme: "dark" });
     await shoot("dark", dark);
