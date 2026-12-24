@@ -47,7 +47,7 @@ body {
 
 /* Keeps the page from shifting sideways when one view is taller than the window and the next is not. */
 html {
-  scrollbar-gutter: stable;
+  overflow-y: scroll;
 }
 
 body {
