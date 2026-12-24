@@ -17,22 +17,26 @@
       <h1>Heddle</h1>
       <p>Write a pattern, see the cloth.</p>
       <div class="actions">
-        <label class="field">
-          <span>Example</span>
-          <select id="examples"></select>
-        </label>
-        <button type="button" id="open">Open…</button>
-        <label class="field">
-          <span>Save as</span>
-          <select id="save-as">
-            <option value="heddle">Heddle source</option>
-            <option value="wif">WIF, for other weaving software</option>
-            <option value="cloth">Picture of the cloth (SVG)</option>
-            <option value="draft">Picture of the draft (SVG)</option>
-            <option value="steps">Instructions (Markdown)</option>
-          </select>
-        </label>
-        <button type="button" id="save">Save</button>
+        <div class="pair">
+          <label class="field">
+            <span>Example</span>
+            <select id="examples"></select>
+          </label>
+          <button type="button" id="open">Open…</button>
+        </div>
+        <div class="pair">
+          <label class="field">
+            <span>Save as</span>
+            <select id="save-as">
+              <option value="heddle">Heddle source</option>
+              <option value="wif">WIF, for other weaving software</option>
+              <option value="cloth">Picture of the cloth (SVG)</option>
+              <option value="draft">Picture of the draft (SVG)</option>
+              <option value="steps">Instructions (Markdown)</option>
+            </select>
+          </label>
+          <button type="button" id="save">Save</button>
+        </div>
         <input type="file" id="file" accept=".heddle,.wif,.txt" hidden />
       </div>
     </header>
@@ -55,8 +59,8 @@
           <button type="button" role="tab" data-tab="cloth">Cloth</button>
           <button type="button" role="tab" data-tab="back">Back</button>
           <button type="button" role="tab" data-tab="draft">Draft</button>
-          <button type="button" role="tab" data-tab="steps">Instructions</button>
-          <button type="button" role="tab" data-tab="loom">At the loom</button>
+          <button type="button" role="tab" data-tab="steps">Steps</button>
+          <button type="button" role="tab" data-tab="loom">Weave</button>
           <button type="button" role="tab" data-tab="paint">Paint</button>
         </div>
         <div id="stale" hidden>This is the last version that worked.</div>

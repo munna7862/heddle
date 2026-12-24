@@ -101,6 +101,21 @@ header p {
   margin-left: auto;
 }
 
+/* A list and the button that goes with it stay on one line, and the list gives way. */
+.pair {
+  display: flex;
+  gap: 12px;
+  min-width: 0;
+}
+.pair .field,
+.pair select {
+  min-width: 0;
+}
+.pair .field span,
+.pair button {
+  flex: none;
+}
+
 .field {
   display: inline-flex;
   align-items: center;
@@ -493,7 +508,7 @@ body.dropping main {
     margin-left: 0;
   }
   /* While weaving, the next step comes first and the text can wait. */
-  [data-tab="loom"] .seeing {
+  [data-view="loom"] .seeing {
     order: -1;
   }
   .editor {
@@ -510,6 +525,18 @@ body.dropping main {
 }
 
 @media (max-width: 520px) {
+  .pair {
+    flex: 1 1 100%;
+  }
+  .pair .field,
+  .pair select {
+    flex: 1;
+    max-width: none;
+  }
+  .tabs button {
+    flex: 1 0 auto;
+    padding: 4px 6px;
+  }
   .painting {
     grid-template-columns: minmax(0, 1fr);
   }

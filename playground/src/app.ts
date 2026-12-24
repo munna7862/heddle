@@ -184,7 +184,7 @@ function showTab(): void {
     button.setAttribute("aria-controls", PANELS[button.dataset["tab"] as Tab]);
     button.tabIndex = isChosen ? 0 : -1;
   }
-  document.body.dataset["tab"] = tab;
+  document.body.dataset["view"] = tab;
   for (const id of new Set(Object.values(PANELS))) element(id, HTMLDivElement).hidden = id !== PANELS[tab];
   element("stale", HTMLDivElement).hidden = state.isCurrent || !draft || tab === "paint";
   if (tab === "paint") return showPainting();

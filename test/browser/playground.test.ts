@@ -359,10 +359,16 @@ describe("the playground", () => {
   test("fits a phone, and has a dark side", async () => {
     const phone = await open({ viewport: { width: 390, height: 844 }, colorScheme: "dark" });
     const overflow = await phone.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
-    assert.equal(overflow, 0);
+    assert.ok(overflow <= 0);
     await shoot("phone-dark", phone);
     await phone.click("[data-tab=paint]");
-    assert.equal(await phone.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), 0);
+    assert.ok(await phone.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth));
+    // Every tab can be seen, and each button is beside its list.
+    assert.ok(await phone.$eval(".tabs", (tabs) => tabs.scrollWidth <= tabs.clientWidth));
+    for (const [list, button] of [["#examples", "#open"], ["#save-as", "#save"]] as const) {
+      const [a, b] = [(await phone.locator(list).boundingBox())!, (await phone.locator(button).boundingBox())!];
+      assert.ok(Math.abs(a.y - b.y) < 2 && a.x + a.width < b.x, `${button} is beside ${list}`);
+    }
     await shoot("phone-paint", phone);
     const dark = await open({ colorScheme: "dark" });
     await shoot("dark", dark);
