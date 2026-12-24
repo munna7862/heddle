@@ -11,7 +11,7 @@ export { writeSteps } from "./io/steps.ts";
 export { drawCloth, drawDraft, type SvgOptions } from "./io/svg.ts";
 export { colourCloth, textDraft } from "./io/terminal.ts";
 export { clothWindow, MAX_VIEW, windowOf, type ViewOptions, type Window } from "./io/view.ts";
-export { readWif, WifError, type WifResult } from "./io/wif-read.ts";
+export { decodeText, readWif, WifError, type WifResult } from "./io/wif-read.ts";
 export { writeWif } from "./io/wif-write.ts";
 export { compile, type Compilation } from "./lang/compiler.ts";
 export { formatDiagnostic, positionAt, type Diagnostic, type Position, type Span } from "./lang/diagnostics.ts";

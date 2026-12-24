@@ -6,6 +6,17 @@ export class WifError extends Error {
   override name = "WifError";
 }
 
+/** The text of a file. Older Windows programs write accents in a character set of their own. */
+export function decodeText(bytes: Uint8Array): string {
+  if (bytes[0] === 0xff && bytes[1] === 0xfe) return new TextDecoder("utf-16le").decode(bytes);
+  if (bytes[0] === 0xfe && bytes[1] === 0xff) return new TextDecoder("utf-16be").decode(bytes);
+  try {
+    return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+  } catch {
+    return new TextDecoder("windows-1252").decode(bytes);
+  }
+}
+
 export interface WifResult {
   readonly draft: Draft;
   /** Things in the file that were odd but did not stop it from being read. */
@@ -69,12 +80,22 @@ export function readWif(text: string): WifResult {
 
   const palette = file.palette();
   const colours = (section: "WARP" | "WEFT", count: number, usual: Colour): Colour[] => {
-    const byDefault = palette.get(file.number(section, "Color") ?? 0) ?? usual;
+    const named = file.text(section, "Color");
+    const byDefault = palette.get(file.number(section, "Color") ?? 0);
     const listed = file.values(`${section} COLORS`);
+    let missing = 0;
     const all = Array.from({ length: count }, (_, i) => {
       const entry = listed.get(i + 1);
-      return (entry && palette.get(toWhole(entry.value.split(",")[0]!) ?? 0)) ?? byDefault;
+      const own = entry && palette.get(toWhole(entry.value.split(",")[0]!) ?? 0);
+      // A file that has no colours at all is a plain draft, and nothing is wrong with it.
+      if (!own && (entry?.value || (!byDefault && (named || palette.size > 0)))) missing++;
+      return own ?? byDefault ?? usual;
     });
+    if (missing > 0) {
+      const [thread, verb] = missing === 1 ? ["thread", "has"] : ["threads", "have"];
+      const instead = byDefault ? "the file's own default" : `Heddle's usual ${usual}`;
+      warnings.push(`${missing} ${section.toLowerCase()} ${thread} ${verb} no colour from the [COLOR TABLE], so ${instead} is used`);
+    }
     return repeatOf(all, (colour) => colour);
   };
 
@@ -83,7 +104,7 @@ export function readWif(text: string): WifResult {
   const rising = file.boolean("WEAVING", "Rising Shed");
   if (rising === undefined) warnings.push("the file does not say whether shafts rise or sink, so a rising shed is assumed");
 
-  const notes = [...file.values("NOTES")].sort(([a], [b]) => a - b).map(([, { value }]) => value.trim());
+  const notes = [...file.values("NOTES", 0)].sort(([a], [b]) => a - b).map(([, { value }]) => value.trim());
   const draft: Draft = {
     title: file.text("TEXT", "Title"),
     notes: notes.filter((note) => note !== ""),
@@ -170,12 +191,12 @@ class WifFile {
     return ["true", "on", "yes", "1"].includes(word);
   }
 
-  /** The entries of a section that are numbered, by number. */
-  values(section: string): Map<number, Entry> {
+  /** The entries of a section that are numbered, by number. PyWeaving numbers its notes from 0. */
+  values(section: string, first = 1): Map<number, Entry> {
     const found = new Map<number, Entry>();
     for (const [key, entry] of this.sections.get(section.toLowerCase()) ?? []) {
       const number = toWhole(key);
-      if (number !== undefined && number > 0) found.set(number, entry);
+      if (number !== undefined && number >= first) found.set(number, entry);
     }
     return found;
   }

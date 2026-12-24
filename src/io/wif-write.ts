@@ -21,8 +21,9 @@ export function writeWif(draft: Draft): string {
     `Treadles=${lift.kind === "treadles" ? draft.treadles : draft.shafts}`,
     `Rising Shed=${draft.shed === "rising"}`,
   ]);
-  sections.set("WARP", [`Threads=${ends}`, `Color=${numberOf(draft.warp[0]!)}`]);
-  sections.set("WEFT", [`Threads=${picks}`, `Color=${numberOf(draft.weft[0]!)}`]);
+  // Units only mean something beside a thread spacing, which a draft does not have, but PyWeaving refuses files without them.
+  sections.set("WARP", [`Threads=${ends}`, `Color=${numberOf(draft.warp[0]!)}`, "Units=centimeters"]);
+  sections.set("WEFT", [`Threads=${picks}`, `Color=${numberOf(draft.weft[0]!)}`, "Units=centimeters"]);
   sections.set("COLOR PALETTE", [`Entries=${palette.length}`, "Range=0,255"]);
   sections.set("COLOR TABLE", palette.map((colour, i) => `${i + 1}=${rgb(colour)}`));
   sections.set("THREADING", numbered(ends, (e) => setText(cycle(draft.threading, e))));

@@ -15,6 +15,7 @@ import {
   formatDiagnostic,
   Grid,
   GridError,
+  decodeText,
   readWif,
   reduceTreadles,
   repeats,
@@ -217,7 +218,7 @@ function mustBeReadable(draft: Draft): void {
 
 function read(file: string): string {
   try {
-    return readFileSync(file === "-" ? 0 : file, "utf8");
+    return decodeText(readFileSync(file === "-" ? 0 : file));
   } catch (error) {
     const { code } = error as NodeJS.ErrnoException;
     const reason = code === "ENOENT" ? "it does not exist" : code === "EISDIR" ? "it is a folder" : (error as Error).message;

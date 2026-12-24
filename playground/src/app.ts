@@ -10,6 +10,7 @@ import {
   drawDraft,
   liftPlan,
   positionAt,
+  decodeText,
   readWif,
   Grid,
   reduceTreadles,
@@ -486,7 +487,7 @@ async function openFile(file: File): Promise<void> {
   const MOST = 5_000_000;
   const name = make("code", "", file.name);
   if (file.size > MOST) return explain(name, " is too big to be a weaving draft.");
-  const text = await file.text();
+  const text = decodeText(new Uint8Array(await file.arrayBuffer()));
   if (!/\.wif$/i.test(file.name) && !/^\s*\[wif\]/i.test(text)) return replaceSource(text);
   try {
     const { draft, warnings } = readWif(text);

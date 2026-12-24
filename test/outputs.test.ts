@@ -7,7 +7,7 @@ import { weave } from "../src/core/weave.ts";
 import { writeSteps } from "../src/io/steps.ts";
 import { drawCloth, drawDraft, escapeXml } from "../src/io/svg.ts";
 import { colourCloth, textDraft } from "../src/io/terminal.ts";
-import { readWif, WifError } from "../src/io/wif-read.ts";
+import { decodeText, readWif, WifError } from "../src/io/wif-read.ts";
 import { writeWif } from "../src/io/wif-write.ts";
 import { compile } from "../src/lang/compiler.ts";
 import { colourText } from "../src/lang/emit.ts";
@@ -132,6 +132,21 @@ Threads=9
     assert.equal(draft.lift.kind === "treadles" && draft.lift.treadling.length, 5);
   });
 
+  test("gives the units of the threads, which PyWeaving insists on", () => {
+    for (const section of ["WARP", "WEFT"]) assert.match(writeWif(twill), new RegExp(`\\[${section}\\]\\r\\n(?:\\w+=.*\\r\\n)*Units=centimeters\\r\\n`));
+  });
+
+  test("notes may be numbered from 0, as PyWeaving does", () => {
+    assert.deepEqual(readWif(`${BY_HAND}\n[NOTES]\n1=and beat hard\n0=Wind on slowly`).draft.notes, ["Wind on slowly", "and beat hard"]);
+  });
+
+  test("reads accents from older Windows programs, and wide characters", () => {
+    const [old, modern] = [Buffer.from("Title=Köper", "latin1"), Buffer.from("\ufeffTitle=Köper", "utf8")];
+    assert.deepEqual([decodeText(old), decodeText(modern)], ["Title=Köper", "Title=Köper"]);
+    const wide = Buffer.from("\ufeffTitle=Köper", "utf16le");
+    assert.deepEqual([decodeText(wide), decodeText(Buffer.from(wide).swap16())], ["Title=Köper", "Title=Köper"]);
+  });
+
   test("says what is odd about a file but reads it", () => {
     const warningsFor = (change: (text: string) => string): readonly string[] => readWif(change(BY_HAND)).warnings;
     assert.match(warningsFor((t) => t.replace("rising shed=ON\n", ""))[0]!, /does not say whether shafts rise or sink/);
@@ -146,6 +161,10 @@ Threads=9
       assert.match(warnings.join(), /0 to 255 is assumed/, range);
       assert.ok(draft.warp.concat(draft.weft).some((colour) => colour !== "#000000"));
     }
+    assert.match(warningsFor((t) => t.replace("\n3=1\n[TEXT]", "\n3=99\n[TEXT]"))[0]!, /^1 warp thread has no colour from the \[COLOR TABLE\], so the file's own default is used$/);
+    assert.deepEqual(warningsFor((t) => t.replace("\n3=1\n[TEXT]", "\n3=\n[TEXT]")), []);
+    const noTable = warningsFor((t) => t.replace(/\[COLOR TABLE\]\n1=.*\n2=.*\n/, ""));
+    assert.match(noTable.join("\n"), /^6 warp threads have .* Heddle's usual #[0-9a-f]{6} is used\n4 weft threads have /);
     const many = warningsFor((t) => t + "Threads=1\n".repeat(5000));
     assert.equal(many.length, 21);
     assert.equal(many.at(-1), "and 4980 more like these");

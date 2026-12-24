@@ -38,6 +38,8 @@ loom and comes off it as two separate cloths.
 **In a browser.** Download [`playground/heddle.html`](playground/heddle.html) and
 open it. It is one file, needs no internet, and sends nothing anywhere.
 
+<img src="docs/images/playground.png" width="800" alt="The playground, with the pattern on the left and the cloth on the right. Heddle warns that this cloth is really two, and colours one red and the other blue.">
+
 **In a terminal.** With [Node.js](https://nodejs.org) 22.18 or later there is
 nothing to install:
 
@@ -144,9 +146,10 @@ npm run test:browser     # needs Google Chrome
 ## What it does not do
 
 It does not work out yarn amounts or sett, drive a computer-controlled loom, or
-handle anything but one warp crossing one weft. WIF files are written and read
-according to the published format, but have not been tried in other weaving
-programs yet. If one gives you trouble, please open an issue.
+handle anything but one warp crossing one weft. It reads sample WIF files
+from three other weaving programs correctly, but none of those programs has opened a
+file from Heddle yet. [WIF files](docs/wif.md) says exactly what was checked. If one gives you
+trouble, please open an issue.
 
 ## Licence
 
