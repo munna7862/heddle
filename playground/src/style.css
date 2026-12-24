@@ -429,7 +429,7 @@ main {
 .words pre {
   margin: 12px 0;
   padding: 12px 16px;
-  overflow-x: auto;
+  white-space: pre-wrap;
   border: 1px solid var(--line);
   border-radius: 4px;
   background: var(--sheet);
