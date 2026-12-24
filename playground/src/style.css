@@ -45,6 +45,11 @@ body {
   margin: 0;
 }
 
+/* Keeps the page from shifting sideways when one view is taller than the window and the next is not. */
+html {
+  scrollbar-gutter: stable;
+}
+
 body {
   min-height: 100vh;
   display: flex;
@@ -132,6 +137,12 @@ button {
 button:hover,
 select:hover {
   border-color: var(--soft);
+}
+
+button:disabled {
+  border-color: var(--line);
+  opacity: 0.45;
+  cursor: default;
 }
 
 button.main {
@@ -268,6 +279,9 @@ main {
 }
 #messages button:hover .where {
   text-decoration: underline;
+}
+#messages code {
+  font: 0.9em var(--code);
 }
 #messages .where {
   color: var(--madder);
@@ -477,6 +491,10 @@ body.dropping main {
   }
   .actions {
     margin-left: 0;
+  }
+  /* While weaving, the next step comes first and the text can wait. */
+  [data-tab="loom"] .seeing {
+    order: -1;
   }
   .editor {
     height: 300px;

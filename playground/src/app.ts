@@ -25,6 +25,7 @@ import {
 } from "../../src/index.ts";
 import { cycle } from "../../src/core/draft.ts";
 import { smallestRepeat } from "../../src/core/structure.ts";
+import { shaftNames } from "../../src/io/steps.ts";
 import { colourText } from "../../src/lang/emit.ts";
 import { highlight } from "./highlight.ts";
 import { renderMarkdown } from "./markdown.ts";
@@ -140,15 +141,15 @@ function showMessages(diagnostics: readonly Diagnostic[], report: Report | undef
         source.setSelectionRange(span.start, span.end);
       });
     }
-    body.append(sentence(message));
-    if (help) body.append(make("span", "help", sentence(help)));
+    body.append(...rich(message));
+    if (help) body.append(withText(make("span", "help"), help));
     item.append(body);
     return item;
   });
   if (diagnostics.length > MOST) items.push(make("li", "", `And ${diagnostics.length - MOST} more.`));
   for (const { message, help } of report?.problems ?? []) {
-    const item = make("li", "problem", `${sentence(message)}.`);
-    item.append(make("span", "help", `${sentence(help)}.`));
+    const item = withText(make("li", "problem"), `${message}.`);
+    item.append(withText(make("span", "help"), `${help}.`));
     items.push(item);
   }
   messages.replaceChildren(...items);
@@ -183,6 +184,7 @@ function showTab(): void {
     button.setAttribute("aria-controls", PANELS[button.dataset["tab"] as Tab]);
     button.tabIndex = isChosen ? 0 : -1;
   }
+  document.body.dataset["tab"] = tab;
   for (const id of new Set(Object.values(PANELS))) element(id, HTMLDivElement).hidden = id !== PANELS[tab];
   element("stale", HTMLDivElement).hidden = state.isCurrent || !draft || tab === "paint";
   if (tab === "paint") return showPainting();
@@ -193,9 +195,13 @@ function showTab(): void {
 }
 
 function chooseTab(tab: Tab): void {
+  const strip = document.querySelector(".tabs")!;
+  const before = strip.getBoundingClientRect().top;
   state.tab = tab;
   memory.write("tab", tab);
   showTab();
+  // On a phone the text goes below the loom and comes back above the rest. The tab just pressed stays put.
+  window.scrollBy(0, strip.getBoundingClientRect().top - before);
 }
 
 function showPicture(draft: Draft, view: "cloth" | "back" | "draft"): void {
@@ -251,29 +257,38 @@ function readCrossing(event: PointerEvent): void {
 // At the loom
 
 function showPick(draft: Draft): void {
-  const { ends, picks } = clothSize(draft);
+  const { picks } = clothSize(draft);
+  const last = lastPick(draft);
   // The place is kept even if the cloth is too short for it just now, since its size may be half typed.
-  const pick = Math.min(state.pick, picks - 1);
+  const pick = Math.min(state.pick, last);
   const colour = cycle(draft.weft, pick);
   const shafts = cycle(liftPlan(draft), pick);
-  element("pick-count", HTMLParagraphElement).textContent = `Pick ${pick + 1} of ${picks}`;
+  element("pick-count", HTMLParagraphElement).textContent = draft.picks
+    ? `Pick ${pick + 1} of ${picks}`
+    : `Pick ${pick + 1}, which is ${(pick % picks) + 1} of ${picks} in the repeat`;
   const verb = draft.shed === "rising" ? "raise" : "lower";
-  const moved = shafts.length > 0 ? `${shafts.length === 1 ? "shaft" : "shafts"} ${shafts.join(", ")}` : "nothing";
+  const moved = shafts.length > 0 ? shaftNames(shafts) : "nothing";
   const pressed = draft.lift.kind === "treadles" ? cycle(draft.lift.treadling, pick) : undefined;
   element("pick-press", HTMLParagraphElement).textContent = pressed
     ? pressed.length > 0 ? `Press ${pressed.join(" and ")}` : "Press nothing"
     : `${sentence(verb)} ${moved}`;
   const swatch = make("span", "yarn");
   swatch.style.background = colour;
-  const about = pressed ? `${colourText(colour)} weft. This ${verb}s ${moved}.` : `${colourText(colour)} weft.`;
+  const about = `${sentence(colourText(colour))} weft.${pressed ? ` This ${verb}s ${moved}.` : ""}`;
   element("pick-lift", HTMLParagraphElement).replaceChildren(swatch, about);
   element("pick-back", HTMLButtonElement).disabled = pick === 0;
-  element("pick-next", HTMLButtonElement).disabled = pick === picks - 1;
+  element("pick-next", HTMLButtonElement).disabled = pick === last;
 
   // The cloth so far, growing upwards as it does on the loom, with the newest pick at the top.
   const shown = Math.min(pick + 1, 16);
   const recent = { ...draft, weft: rotated(draft.weft, pick + 1 - shown), lift: { kind: "plan", plan: rotated(liftPlan(draft), pick + 1 - shown) } } as const;
-  element("pick-picture", HTMLDivElement).innerHTML = drawCloth(recent, { ends: Math.min(ends, 48), picks: shown, firstPick: "bottom" });
+  element("pick-picture", HTMLDivElement).innerHTML = drawCloth(recent, { ends: Math.min(clothWindow(draft, {}).ends, 48), picks: shown });
+}
+
+/** Where the weaving ends. Without a length it goes on from one repeat to the next, for as long as there is warp. */
+function lastPick(draft: Draft): number {
+  const LONGEST = 1_000_000;
+  return (draft.picks ?? LONGEST) - 1;
 }
 
 function rotated<T>(items: readonly T[], by: number): T[] {
@@ -287,8 +302,8 @@ function goToPick(pick: number): void {
 
 function movePick(by: number): void {
   if (!state.draft) return;
-  const { picks } = clothSize(state.draft);
-  goToPick(Math.min(picks - 1, Math.max(0, Math.min(state.pick, picks - 1) + by)));
+  const last = lastPick(state.draft);
+  goToPick(Math.min(last, Math.max(0, Math.min(state.pick, last) + by)));
   showPick(state.draft);
 }
 
@@ -306,10 +321,11 @@ function showPainting(isMoving = false): void {
 
   const draft = paintedDraft();
   element("paint-preview", HTMLDivElement).innerHTML = drawCloth(draft, { ends: 40, picks: 24 });
-  const { problems } = check(draft);
+  const { problems, warpShare } = check(draft);
   const loom = `${draft.shafts} ${draft.shafts === 1 ? "shaft" : "shafts"} and ${draft.treadles} ${draft.treadles === 1 ? "treadle" : "treadles"}`;
-  element("paint-answer", HTMLParagraphElement).textContent =
-    `This needs ${loom}. ` + (problems.length === 0 ? "The cloth holds together." : `But ${problems[0]!.message}.`);
+  element("paint-answer", HTMLParagraphElement).textContent = warpShare === 0
+    ? "Fill some squares to see what it takes to weave them."
+    : `This needs ${loom}. ` + (problems.length === 0 ? "The cloth holds together." : `But ${problems[0]!.message}.`);
 }
 
 /** The draft for what is painted, in the colours of the one being written. */
@@ -343,9 +359,9 @@ function squareAt(event: PointerEvent): { pick: number; end: number } | undefine
   const box = canvas.querySelector("svg")!.getBoundingClientRect();
   const { ends, picks } = state.painting.grid;
   const column = Math.floor(((event.clientX - box.left) / box.width) * ends);
-  const pick = Math.floor(((event.clientY - box.top) / box.height) * picks);
-  if (column < 0 || column >= ends || pick < 0 || pick >= picks) return undefined;
-  return { pick, end: ends - 1 - column };
+  const row = Math.floor(((event.clientY - box.top) / box.height) * picks);
+  if (column < 0 || column >= ends || row < 0 || row >= picks) return undefined;
+  return { pick: picks - 1 - row, end: ends - 1 - column };
 }
 
 function setUpPainting(): void {
@@ -383,7 +399,7 @@ function setUpPainting(): void {
   for (const type of ["pointerup", "pointercancel"] as const) canvas.addEventListener(type, () => (drag = undefined));
   for (const type of ["focus", "blur"] as const) canvas.addEventListener(type, () => showPainting(true));
 
-  const MOVES: Record<string, [number, number]> = { ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, 1], ArrowRight: [0, -1] };
+  const MOVES: Record<string, [number, number]> = { ArrowUp: [1, 0], ArrowDown: [-1, 0], ArrowLeft: [0, 1], ArrowRight: [0, -1] };
   canvas.addEventListener("keydown", (event) => {
     if ((event.ctrlKey || event.metaKey) && event.key === "z") {
       event.preventDefault();
@@ -419,10 +435,7 @@ function setUpPainting(): void {
   onClick("paint-invert", () => paint(state.painting.inverted()));
   onClick("paint-clear", () => paint(Painting.blank(state.painting.grid.picks, state.painting.grid.ends)));
   onClick("paint-copy", () => state.draft && paint(fromCloth(state.draft)));
-  onClick("paint-use", () => {
-    replaceSource(toSource(paintedDraft()));
-    chooseTab("draft");
-  });
+  onClick("paint-use", () => replaceSource(toSource(paintedDraft())));
   element("paint-pairs", HTMLInputElement).addEventListener("change", () => showPainting());
 }
 
@@ -435,7 +448,7 @@ function fromCloth(draft: Draft): Painting {
 
 // Opening and saving
 
-/** Opens something else in the editor. Undo brings back what was there. */
+/** Opens something else in the editor, and shows its cloth. Undo brings back what was there. */
 function replaceSource(text: string): void {
   const focused = document.activeElement;
   goToPick(0);
@@ -447,6 +460,8 @@ function replaceSource(text: string): void {
   source.scrollTop = 0;
   if (focused instanceof HTMLSelectElement) focused.focus();
   memory.write("source", source.value);
+  // The painting is a cloth of its own, so from there nothing new would be seen.
+  if (state.tab === "paint") chooseTab("cloth");
   update();
 }
 
@@ -471,7 +486,7 @@ function open(file: File): void {
 }
 
 function explain(message: string): void {
-  messages.prepend(make("li", "problem", message));
+  messages.prepend(withText(make("li", "problem"), message));
 }
 
 function save(kind: string): void {
@@ -504,10 +519,22 @@ function make<K extends keyof HTMLElementTagNameMap>(tag: K, className = "", tex
   return made;
 }
 
-/** Starts with a capital, and drops the marks that show code in the terminal. */
+/** Starts with a capital. */
 function sentence(text: string): string {
-  const plain = text.replaceAll("`", "");
-  return plain[0]!.toUpperCase() + plain.slice(1);
+  return text[0]!.toUpperCase() + text.slice(1);
+}
+
+/** A message as text for the page, where what stands between backticks is code. Code is left as it was typed. */
+function rich(message: string): (string | HTMLElement)[] {
+  const parts = message.split("`");
+  // A backtick with no partner is only a backtick.
+  if (parts.length % 2 === 0) return [sentence(message)];
+  return parts.flatMap((part, i): (string | HTMLElement)[] => (part === "" ? [] : i % 2 === 1 ? [make("code", "", part)] : [i === 0 ? sentence(part) : part]));
+}
+
+function withText<E extends HTMLElement>(to: E, message: string): E {
+  to.append(...rich(message));
+  return to;
 }
 
 /** Whether a key press is meant for the browser rather than the page. */

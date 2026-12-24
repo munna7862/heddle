@@ -25,6 +25,18 @@ describe("colouring the source", () => {
     );
   });
 
+  test("a name of the weaver's own is not a yarn, even if a yarn has that name", () => {
+    const coloured = (source: string): string[] =>
+      [...highlight(source, []).matchAll(/class="t-colour"[^>]*>([^<]+)</g)].map(([, name]) => name!);
+    assert.deepEqual(coloured("let rose = 1..4 1 4..2 threading: rose warp: cream weft: rust"), ["cream", "rust"]);
+    // Until it is defined, it is still the yarn.
+    assert.deepEqual(coloured("let half = rose cream let rose = half warp: rose"), ["rose", "cream"]);
+    assert.deepEqual(coloured("let rose = rose * 2 warp: rose"), ["rose"]);
+    // The blanks of a function have their names inside it and nowhere else.
+    assert.deepEqual(coloured("let two(red, sky) = red sky * 2 warp: two(red, sky)"), ["red", "sky"]);
+    for (const broken of ["let", "let rose", "let rose(", "let rose(red", "let rose(red,", "let (red) = 1", "let rose(1) = red"]) coloured(broken);
+  });
+
   test("underlines a mistake in one piece", () => {
     const source = "threading: 1..5";
     const html = highlight(source, [{ severity: "error", message: "", span: { start: 11, end: 15 } }]);
