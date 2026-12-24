@@ -29,8 +29,8 @@ import { smallestRepeat } from "../../src/core/structure.ts";
 import { shaftNames } from "../../src/io/steps.ts";
 import { colourText } from "../../src/lang/emit.ts";
 import { highlight } from "./highlight.ts";
-import { colourLayers } from "./layer-colours.ts";
-import { renderMarkdown } from "./markdown.ts";
+import { colourLayers, describeColours } from "./layer-colours.ts";
+import { renderMarkdown, renderReference } from "./markdown.ts";
 import { LARGEST, Painting, SMALLEST } from "./painting.ts";
 
 function element<T extends HTMLElement>(id: string, type: new () => T): T {
@@ -221,11 +221,12 @@ function showPicture(draft: Draft, view: "cloth" | "back" | "draft"): void {
   element("layers-choice", HTMLLabelElement).hidden = !canColour;
   const cloth = isColoured ? colourLayers(draft, state.layers) : draft;
   picture.innerHTML = view === "draft" ? drawDraft(draft, options) : drawCloth(cloth, { ...options, side: view === "back" ? "back" : "face" });
-  readout.textContent = isColoured ? "Threads of one colour hold each other. Nothing joins one colour to another." : {
-    cloth: "Pick 1 is at the bottom, as on the loom. Point at the cloth to see which threads cross.",
+  readout.textContent = {
+    cloth: isColoured ? "" : "Pick 1 is at the bottom, as on the loom. Point at the cloth to see which threads cross.",
     back: "The cloth turned over, so end 1 is on the left.",
     draft: "Read from the top right. The cloth itself grows upwards, so it is the mirror image of this.",
   }[view];
+  if (isColoured) readout.textContent += ` ${describeColours(state.layers)}`;
   const { part } = clothWindow(draft, options);
   if (part) readout.textContent += ` This shows ${part}.`;
 }
@@ -636,7 +637,7 @@ function setUp(): void {
   }
   extent.addEventListener("change", showTab);
   element("layers", HTMLInputElement).addEventListener("change", showTab);
-  element("help", HTMLElement).innerHTML = renderMarkdown(REFERENCE);
+  element("help", HTMLElement).innerHTML = renderReference(REFERENCE);
   picture.addEventListener("pointermove", readCrossing);
   picture.addEventListener("pointerdown", readCrossing);
   onClick("print", () => window.print());

@@ -24,8 +24,8 @@ too, and the next pick passes under those ends and over all the others.
 
 So three lists make the pattern. `threading` says which shaft each end is on. `tieup`
 says which shafts each pedal moves, and a pedal is called a **treadle**. `treadling`
-says which treadle to press for each pick. Change one number in an example, and see
-what it does to the cloth.
+says which treadle to press for each pick. To see what one of them does, change
+`twill(2/2)` to `twill(3/1)` in the example above, and look at the cloth again.
 
 A **float** is where a thread passes over or under several others without being
 caught. Long ones snag, and a thread that is never caught falls out.

@@ -27,7 +27,9 @@ const gallery = readdirSync(new URL("gallery/", root))
   });
 
 // The help is the language reference, without the part that is for people who write parsers.
-const reference = read("docs/language.md").replace(/^## Grammar\n[\s\S]*?(?=^## )/m, "");
+const grammar = /^## Grammar\n[\s\S]*?(?=^## )/m;
+if (!grammar.test(read("docs/language.md"))) throw new Error("docs/language.md has no Grammar section to leave out");
+const reference = read("docs/language.md").replace(grammar, "");
 
 const bundle = await build({
   entryPoints: [fileURLToPath(new URL("playground/src/app.ts", root))],

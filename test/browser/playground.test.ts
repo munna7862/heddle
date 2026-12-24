@@ -155,12 +155,18 @@ describe("the playground", () => {
     await page.selectOption("#examples", "falls-apart");
     const plain = await strokes();
     await page.check("#layers");
-    assert.ok((await strokes()).includes("#b8434a") && (await strokes()).includes("#4f86b5"));
-    assert.match((await page.textContent("#readout"))!, /Nothing joins one colour to another/);
+    const isColoured = async (): Promise<boolean> => {
+      const found = await strokes();
+      return found.includes("#b8434a") && found.includes("#5b93c4");
+    };
+    assert.ok(await isColoured());
+    assert.match((await page.textContent("#readout"))!, /from the top down: red, blue/);
     await shoot("layers");
     await page.click("[data-tab=draft]");
     assert.ok(await page.isHidden("#layers"));
     await page.click("[data-tab=back]");
+    assert.ok(await isColoured());
+    assert.match((await page.textContent("#readout"))!, /turned over.*red, blue/);
     await page.uncheck("#layers");
     await page.click("[data-tab=cloth]");
     assert.deepEqual(await strokes(), plain);
@@ -168,7 +174,7 @@ describe("the playground", () => {
     await page.check("#layers");
     await page.selectOption("#examples", "rosepath");
     assert.ok(await page.isHidden("#layers"));
-    assert.ok(!(await strokes()).includes("#4f86b5"));
+    assert.ok(!(await isColoured()));
     noFaults();
   });
 
@@ -176,6 +182,8 @@ describe("the playground", () => {
     await page.click("[data-tab=help]");
     assert.equal(await page.textContent("#help h1"), "The Heddle language");
     assert.ok((await page.locator("#help table").count()) >= 3);
+    const headings = await page.locator("#help h2").allTextContents();
+    assert.ok(headings.includes("Pictures") && headings.includes("Limits") && !headings.includes("Grammar"));
     await shoot("help");
     // Something to look at takes you to where it can be seen.
     await page.selectOption("#examples", "denim");
@@ -383,7 +391,7 @@ describe("the playground", () => {
     noFaults();
   });
 
-  for (const [device, width, height] of [["desktop", 1360, 900], ["small laptop", 1024, 700], ["phone", 390, 844]] as const) {
+  for (const [device, width, height] of [["desktop", 1360, 900], ["small laptop", 1024, 700], ["phone", 390, 844], ["narrowest phone", 320, 640]] as const) {
     for (const colorScheme of ["light", "dark"] as const) {
       test(`is easy to read and use on a ${device}, ${colorScheme}`, async () => {
         const view = await open({ viewport: { width, height }, colorScheme });

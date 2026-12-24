@@ -1,16 +1,12 @@
 import { escapeHtml } from "../../src/io/svg.ts";
 import { highlight } from "./highlight.ts";
 
-/**
- * Turns the instructions and the language reference into HTML. This knows only
- * the Markdown that those use: headings, tables, lists, paragraphs, bold, code
- * and blocks of code.
- */
-export function renderMarkdown(markdown: string): string {
+/** Turns the language reference into HTML. It has blocks of code, which the instructions never do. */
+export function renderReference(markdown: string): string {
   // Every second part is what stands between two fences, with the name of its language in front.
   return markdown
     .split(/^```/m)
-    .map((part, i) => (i % 2 === 1 ? codeBlock(part) : blocks(part)))
+    .map((part, i) => (i % 2 === 1 ? codeBlock(part) : renderMarkdown(part)))
     .filter((html) => html !== "")
     .join("\n");
 }
@@ -20,7 +16,11 @@ function codeBlock(fenced: string): string {
   return `<pre>${language === "heddle" ? highlight(code.trimEnd(), []) : escapeHtml(code)}</pre>`;
 }
 
-function blocks(markdown: string): string {
+/**
+ * Turns the instructions into HTML. This knows only the Markdown that
+ * `writeSteps` writes: headings, tables, lists, paragraphs, bold and code.
+ */
+export function renderMarkdown(markdown: string): string {
   return markdown
     .split(/\n{2,}/)
     .map((block) => block.trim())
@@ -41,7 +41,7 @@ function table(lines: readonly string[]): string {
   const cells = (line: string): string[] => line.replace(/^\||\|$/g, "").split("|").map((cell) => inline(cell.trim()));
   const row = (line: string, tag: string): string => `<tr>${cells(line).map((cell) => `<${tag}>${cell}</${tag}>`).join("")}</tr>`;
   const [heading, , ...body] = lines;
-  return `<table><thead>${row(heading!, "th")}</thead><tbody>${body.map((line) => row(line, "td")).join("")}</tbody></table>`;
+  return `<div class="wide"><table><thead>${row(heading!, "th")}</thead><tbody>${body.map((line) => row(line, "td")).join("")}</tbody></table></div>`;
 }
 
 function inline(text: string): string {

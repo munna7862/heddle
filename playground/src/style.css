@@ -426,6 +426,10 @@ main {
 #help td {
   vertical-align: top;
 }
+/* A table that is too wide for a small screen moves on its own, and the page stays put. */
+.wide {
+  overflow-x: auto;
+}
 .words pre {
   margin: 12px 0;
   padding: 12px 16px;
