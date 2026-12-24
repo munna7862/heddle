@@ -1,0 +1,883 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-CiJDQJaQwy7kj4ocb874fBGudrh+fviufkSWx1XAGp4='; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'" />
+    <meta name="color-scheme" content="light dark" />
+    <title>Heddle playground</title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 4 4'%3E%3Cpath fill='%23f3ead7' d='M0 0h4v4H0z'/%3E%3Cpath fill='%232f3e75' d='M2 0h2v1H2zM1 1h2v1H1zM0 2h2v1H0zM0 3h1v1H0zM3 3h1v1H3z'/%3E%3C/svg%3E" />
+    <style>
+:root {
+  --paper: #f4f6f8;
+  --sheet: #ffffff;
+  --ink: #1b2130;
+  --soft: #5a6375;
+  --line: #ccd3dc;
+  --indigo: #2f3e75;
+  --indigo-ink: #ffffff;
+  --madder: #a82a34;
+  --weld: #8a6100;
+  --leaf: #2f6b3a;
+  --mark: #e4e9f4;
+  --code: ui-monospace, "Cascadia Code", "SF Mono", Menlo, Consolas, monospace;
+  --body: system-ui, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
+  color-scheme: light;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --paper: #151922;
+    --sheet: #1d222d;
+    --ink: #e8ebf1;
+    --soft: #a3acbd;
+    --line: #39414f;
+    --indigo: #9fb0ee;
+    --indigo-ink: #12162a;
+    --madder: #f08a90;
+    --weld: #e3b94f;
+    --leaf: #8fcf9b;
+    --mark: #2a3246;
+    color-scheme: dark;
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+html,
+body {
+  margin: 0;
+}
+
+/* Keeps the page from shifting sideways when one view is taller than the window and the next is not. */
+html {
+  scrollbar-gutter: stable;
+}
+
+body {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  background: var(--paper);
+  color: var(--ink);
+  font: 16px/1.5 var(--body);
+}
+
+/* The edge of the page is woven from whatever is being designed. */
+#selvedge {
+  height: 40px;
+  background-color: var(--indigo);
+  background-repeat: repeat;
+  border-bottom: 1px solid var(--line);
+}
+
+header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 16px;
+  padding: 16px 24px 12px;
+}
+
+h1 {
+  margin: 0;
+  font-size: 28px;
+  line-height: 1.2;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+}
+
+header p {
+  margin: 0;
+  color: var(--soft);
+}
+
+.actions,
+.bar,
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+
+.actions {
+  margin-left: auto;
+}
+
+.field {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--soft);
+  font-size: 14px;
+}
+
+button,
+select,
+input[type="number"] {
+  min-height: 36px;
+  padding: 4px 12px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--sheet);
+  color: var(--ink);
+  font: inherit;
+  font-size: 14px;
+}
+
+select {
+  max-width: 220px;
+}
+
+input[type="number"] {
+  width: 72px;
+}
+
+button {
+  cursor: pointer;
+}
+
+button:hover,
+select:hover {
+  border-color: var(--soft);
+}
+
+button:disabled {
+  border-color: var(--line);
+  opacity: 0.45;
+  cursor: default;
+}
+
+button.main {
+  background: var(--indigo);
+  border-color: var(--indigo);
+  color: var(--indigo-ink);
+  font-weight: 600;
+}
+
+:focus-visible {
+  outline: 2px solid var(--indigo);
+  outline-offset: 2px;
+}
+
+main {
+  flex: 1;
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+  gap: 24px;
+  padding: 8px 24px 24px;
+  align-items: start;
+}
+
+/* Editor: coloured text lies exactly under a text box whose own text is see-through. */
+.editor {
+  position: relative;
+  height: 420px;
+  resize: vertical;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--sheet);
+}
+
+.editor:focus-within {
+  border-color: var(--indigo);
+  box-shadow: 0 0 0 1px var(--indigo);
+}
+
+#highlight,
+#source {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 16px;
+  border: 0;
+  background: none;
+  font: 14px/1.65 var(--code);
+  font-variant-ligatures: none;
+  letter-spacing: 0;
+  tab-size: 4;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+  overflow-x: hidden;
+  overflow-y: scroll;
+  scrollbar-gutter: stable;
+}
+
+#highlight {
+  pointer-events: none;
+  scrollbar-color: transparent transparent;
+}
+
+#source {
+  resize: none;
+  color: transparent;
+  caret-color: var(--ink);
+  outline: none;
+}
+
+#source::selection {
+  background: color-mix(in srgb, var(--indigo) 30%, transparent);
+}
+
+.t-word {
+  color: var(--indigo);
+  font-weight: 600;
+}
+.t-text {
+  color: var(--leaf);
+}
+.t-comment {
+  color: var(--soft);
+  font-style: italic;
+}
+.t-mark {
+  color: var(--soft);
+}
+.t-colour {
+  text-decoration: underline 4px var(--yarn);
+  text-underline-offset: 3px;
+  text-decoration-skip-ink: none;
+}
+.t-error {
+  text-decoration: underline wavy 1.5px var(--madder);
+  text-underline-offset: 3px;
+  background: color-mix(in srgb, var(--madder) 14%, transparent);
+}
+.t-warning {
+  text-decoration: underline wavy 1.5px var(--weld);
+  text-underline-offset: 3px;
+}
+
+#verdict {
+  margin: 16px 0 0;
+  font-size: 18px;
+  font-weight: 600;
+}
+#verdict.good {
+  color: var(--leaf);
+}
+#verdict.bad {
+  color: var(--madder);
+}
+
+#messages {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+#messages li {
+  margin-top: 12px;
+}
+#messages button {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  text-align: left;
+  font-size: 16px;
+}
+#messages button:hover .where {
+  text-decoration: underline;
+}
+#messages code {
+  font: 0.9em var(--code);
+}
+#messages .where {
+  color: var(--madder);
+  font: 13px var(--code);
+}
+#messages .warning .where {
+  color: var(--weld);
+}
+#messages .help {
+  display: block;
+  color: var(--soft);
+  font-size: 14px;
+}
+
+#facts {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 4px 16px;
+  margin: 12px 0 0;
+  font-size: 14px;
+}
+#facts dt {
+  color: var(--soft);
+}
+#facts dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.tabs {
+  display: flex;
+  overflow-x: auto;
+  border-bottom: 1px solid var(--line);
+}
+.tabs button {
+  flex: none;
+  min-height: 40px;
+  border: 0;
+  border-bottom: 3px solid transparent;
+  border-radius: 0;
+  background: none;
+  color: var(--soft);
+}
+.tabs button:hover {
+  color: var(--ink);
+}
+.tabs button[aria-selected="true"] {
+  border-bottom-color: var(--indigo);
+  color: var(--ink);
+  font-weight: 600;
+}
+.tabs button:focus-visible {
+  outline-offset: -3px;
+}
+
+.panel {
+  padding-top: 12px;
+}
+.bar {
+  margin-bottom: 12px;
+}
+#stale {
+  margin-top: 12px;
+  padding: 8px 12px;
+  background: var(--mark);
+  font-size: 14px;
+}
+#readout,
+.hint {
+  color: var(--soft);
+  font-size: 14px;
+}
+.hint {
+  margin: 0 0 12px;
+}
+
+#picture svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  /* All of it fits in the window, since pick 1 is at the bottom. */
+  max-height: max(280px, 100vh - 330px);
+}
+#picture.is-draft {
+  padding: 8px;
+  background: #ffffff;
+  border: 1px solid var(--line);
+}
+
+/* Under the picture, so that a longer or shorter text never moves the picture. */
+#readout {
+  margin: 10px 0 0;
+}
+
+#steps {
+  max-width: 68ch;
+}
+#steps h1 {
+  font-size: 24px;
+}
+#steps h2 {
+  margin: 28px 0 8px;
+  font-size: 18px;
+}
+#steps table {
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+#steps th,
+#steps td {
+  padding: 3px 16px 3px 0;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+}
+#steps code {
+  font: 14px var(--code);
+}
+#steps ul {
+  padding-left: 20px;
+}
+
+.pick {
+  max-width: 520px;
+}
+#pick-count {
+  margin: 8px 0 0;
+  color: var(--soft);
+}
+#pick-press {
+  margin: 0;
+  font-size: 44px;
+  line-height: 1.2;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+}
+#pick-lift {
+  margin: 4px 0 16px;
+  font-size: 18px;
+}
+#pick-lift .yarn {
+  display: inline-block;
+  width: 0.9em;
+  height: 0.9em;
+  margin-right: 6px;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  vertical-align: -0.1em;
+}
+#pick-picture svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.pick .buttons {
+  margin: 16px 0;
+}
+#pick-next {
+  min-height: 48px;
+  padding: 4px 28px;
+  font-size: 18px;
+}
+
+.painting {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  gap: 24px;
+}
+#canvas {
+  touch-action: none;
+  cursor: crosshair;
+}
+#canvas svg,
+#paint-preview svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 16px;
+  font-size: 14px;
+}
+
+footer {
+  padding: 0 24px 16px;
+  color: var(--soft);
+  font-size: 14px;
+}
+footer p {
+  margin: 0;
+}
+
+body.dropping main {
+  outline: 3px dashed var(--indigo);
+  outline-offset: -6px;
+}
+
+@media (max-width: 860px) {
+  main {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 8px 16px 24px;
+  }
+  header {
+    padding: 12px 16px 8px;
+  }
+  .actions {
+    margin-left: 0;
+  }
+  /* While weaving, the next step comes first and the text can wait. */
+  [data-tab="loom"] .seeing {
+    order: -1;
+  }
+  .editor {
+    height: 300px;
+  }
+  #source,
+  #highlight {
+    /* Phones zoom the page in on text boxes smaller than this. */
+    font-size: 16px;
+  }
+  footer {
+    padding: 0 16px 16px;
+  }
+}
+
+@media (max-width: 520px) {
+  .painting {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media print {
+  #selvedge,
+  header,
+  footer,
+  .writing,
+  .tabs,
+  .bar,
+  #stale {
+    display: none !important;
+  }
+  main {
+    display: block;
+    padding: 0;
+  }
+  body {
+    background: #fff;
+    color: #000;
+  }
+}
+</style>
+  </head>
+  <body>
+    <div id="selvedge" aria-hidden="true"></div>
+    <header>
+      <h1>Heddle</h1>
+      <p>Write a pattern, see the cloth.</p>
+      <div class="actions">
+        <label class="field">
+          <span>Example</span>
+          <select id="examples"></select>
+        </label>
+        <button type="button" id="open">Open…</button>
+        <label class="field">
+          <span>Save as</span>
+          <select id="save-as">
+            <option value="heddle">Heddle source</option>
+            <option value="wif">WIF, for other weaving software</option>
+            <option value="cloth">Picture of the cloth (SVG)</option>
+            <option value="draft">Picture of the draft (SVG)</option>
+            <option value="steps">Instructions (Markdown)</option>
+          </select>
+        </label>
+        <button type="button" id="save">Save</button>
+        <input type="file" id="file" accept=".heddle,.wif,.txt" hidden />
+      </div>
+    </header>
+
+    <main>
+      <section class="writing" aria-label="Pattern">
+        <div class="editor">
+          <pre id="highlight" aria-hidden="true"></pre>
+          <textarea id="source" aria-label="Heddle source" aria-describedby="verdict" spellcheck="false" autocapitalize="off" autocomplete="off" wrap="soft"></textarea>
+        </div>
+        <div id="report">
+          <p id="verdict" role="status"></p>
+          <ul id="messages"></ul>
+          <dl id="facts"></dl>
+        </div>
+      </section>
+
+      <section class="seeing" aria-label="Result">
+        <div class="tabs" role="tablist" aria-label="What to look at">
+          <button type="button" role="tab" data-tab="cloth">Cloth</button>
+          <button type="button" role="tab" data-tab="back">Back</button>
+          <button type="button" role="tab" data-tab="draft">Draft</button>
+          <button type="button" role="tab" data-tab="steps">Instructions</button>
+          <button type="button" role="tab" data-tab="loom">At the loom</button>
+          <button type="button" role="tab" data-tab="paint">Paint</button>
+        </div>
+        <div id="stale" hidden>This is the last version that worked.</div>
+
+        <div id="panel-picture" class="panel" role="tabpanel" tabindex="0">
+          <div class="bar">
+            <label class="field">
+              <span>Show</span>
+              <select id="extent">
+                <option value="24">24 threads</option>
+                <option value="48" selected>48 threads</option>
+                <option value="96">96 threads</option>
+                <option value="whole">Whole cloth</option>
+              </select>
+            </label>
+          </div>
+          <div id="picture"></div>
+          <p id="readout"></p>
+        </div>
+
+        <div id="panel-steps" class="panel" role="tabpanel" tabindex="0" hidden>
+          <div class="bar"><button type="button" id="print">Print</button></div>
+          <article id="steps"></article>
+        </div>
+
+        <div id="panel-loom" class="panel" role="tabpanel" tabindex="0" hidden>
+          <div class="pick">
+            <div role="status">
+              <p id="pick-count"></p>
+              <p id="pick-press"></p>
+              <p id="pick-lift"></p>
+            </div>
+            <div class="buttons">
+              <button type="button" id="pick-back">Back</button>
+              <button type="button" id="pick-next" class="main">Next pick</button>
+              <button type="button" id="pick-restart">Start again</button>
+            </div>
+            <p class="hint">The arrow keys work too, and your place is kept when you close the page.</p>
+            <div id="pick-picture"></div>
+          </div>
+        </div>
+
+        <div id="panel-paint" class="panel" role="tabpanel" tabindex="0" hidden>
+          <p class="hint">Fill the squares where the warp should be on top. Pick 1 is at the bottom, as on the loom. Heddle works out how to thread it.</p>
+          <div class="bar">
+            <label class="field"><span>Ends</span><input type="number" id="paint-ends" min="2" max="40" /></label>
+            <label class="field"><span>Picks</span><input type="number" id="paint-picks" min="2" max="40" /></label>
+            <button type="button" id="paint-undo">Undo</button>
+            <button type="button" id="paint-copy">Copy this cloth</button>
+            <button type="button" id="paint-invert">Swap all</button>
+            <button type="button" id="paint-clear">Clear</button>
+          </div>
+          <div class="painting">
+            <div id="canvas" role="application" tabindex="0" aria-label="The cloth, with pick 1 at the bottom. Move with the arrow keys and press space to fill or empty a square."></div>
+            <div>
+              <div id="paint-preview"></div>
+              <p id="paint-answer" role="status"></p>
+              <label class="check"><input type="checkbox" id="paint-pairs" /> Press two treadles at a time</label>
+              <button type="button" id="paint-use" class="main">Write this as a draft</button>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer>
+      <p>Everything happens on this page. Nothing you write is sent anywhere.</p>
+    </footer>
+    <script>
+/* Built from playground/src by scripts/build-playground.ts. Do not edit. */
+"use strict";(()=>{var v=[{name:"advancing-twill",title:"Advancing twill",source:`draft "Advancing twill"
+note "Each group of four starts one shaft higher than the last, so the diagonal curves its way around eight shafts."
+
+let line = advance(1..4, 8, 1, 8)
+
+threading: line
+tieup:     twill(3/2/1/2)
+treadling: line
+
+warp: teal
+weft: cream
+`},{name:"basket",title:"Basket weave",source:`draft "Basket weave"
+note "Plain weave with every thread doubled."
+
+threading: 1 1 2 2
+tieup:     1 2
+treadling: 1 1 2 2
+
+warp: moss
+weft: linen
+`},{name:"broken-twill",title:"Broken twill",source:`draft "Broken twill"
+note "A 3/1 twill with its picks out of order, so no diagonal forms. It is sometimes called four-shaft satin, though a true satin needs five."
+
+threading: 1..4
+tieup:     twill(3/1)
+treadling: 1 2 4 3
+
+warp: rust
+weft: cream
+`},{name:"damask",title:"Satin damask",source:`draft "Satin damask"
+note "Blocks of satin beside blocks of sateen. Damask is often woven in a single colour, and then the pattern shows only by how each block catches the light. Two close colours stand in for the light here."
+
+let A = 1..5 * 4
+let B = 6..10 * 4
+
+// Block A weaves satin while block B weaves sateen, and then they change over.
+let up   = satin(5, 2)
+let down = sateen(5, 2)
+
+threading: A B
+tieup:     up + shift(down, 5, 10)
+           down + shift(up, 5, 10)
+treadling: A B
+
+warp: cream
+weft: linen
+`},{name:"denim",title:"Denim",source:`draft "Denim"
+note "A 3/1 twill with a coloured warp and a white weft. The warp covers the face, which is why jeans are pale inside. Treadling downwards makes the lines lean to the right, as most jeans do."
+
+threading: 1..4
+tieup:     twill(3/1)
+treadling: 4..1
+
+warp: indigo
+weft: white
+`},{name:"double-weave",title:"Double weave",source:`draft "Double weave"
+note "Two plain cloths woven at once, one above the other, on only four shafts. Nothing joins them, and \`layers 2\` says that this is what the weaver wants. Use one shuttle for each cloth: a single one would join them at the edges, into a tube or a cloth of double width."
+
+layers 2
+
+threading: 1..4
+// Treadles 1 and 3 weave the top cloth. Treadles 2 and 4 lift all of it out of
+// the way to weave the bottom one.
+tieup:     1  1+2+3  3  1+3+4
+treadling: 1..4
+
+warp: rust teal
+weft: rust teal
+`},{name:"falls-apart",title:"A cloth that falls apart",source:`draft "A cloth that falls apart"
+note "This looks like an ordinary weave. Every thread goes over some and under others, and no float is longer than three. Take it off the loom and it is two cloths."
+
+threading: 1..4
+tieup:     1+2+3 1+2+4 1 2
+treadling: 1 3 2 4
+
+warp: charcoal
+weft: silver
+`},{name:"herringbone",title:"Herringbone",source:`draft "Herringbone"
+note "A twill that turns back on itself. Skipping a shaft at each turn keeps the floats short and draws a clean line between the bones."
+
+threading: 1..4 * 3  (2 1 4 3) * 3
+tieup:     twill(2/2)
+treadling: 1..4
+
+warp: brown
+weft: linen
+maxfloat 2
+`},{name:"houndstooth",title:"Houndstooth",source:`draft "Houndstooth"
+note "A 2/2 twill with four dark and four light threads both ways. The teeth come from the colours meeting the twill."
+
+let checks = black * 4 white * 4
+
+threading: 1..4
+tieup:     twill(2/2)
+treadling: 1..4
+
+warp: checks
+weft: checks
+`},{name:"log-cabin",title:"Log cabin",source:`draft "Log cabin"
+note "Plain weave and nothing else. The blocks come only from the order of the colours, which skips a beat where each block ends."
+
+let light_first = (cream indigo) * 6
+let dark_first  = (indigo cream) * 6
+
+threading: 1 2
+tieup:     1 2
+treadling: 1 2
+
+warp: light_first dark_first
+weft: light_first dark_first
+`},{name:"overshot",title:"Overshot",source:`draft "Overshot"
+note "A thick pattern weft floats over a plain ground, with a thin plain weave pick between every two pattern picks. If the pattern weft were cut away, a whole cloth would be left."
+
+// Odd and even shafts take turns right across, so plain weave is always possible.
+let A = (1 2) * 3
+let B = (3 2) * 3
+let C = (3 4) * 3
+let D = (1 4) * 3
+
+threading: A B C D C B
+
+// Treadles 1 to 4 weave the pattern, and 5 and 6 the ground.
+tieup:     1+2 2+3 3+4 1+4  1+3 2+4
+treadling: interleave(1 * 6 2 * 6 3 * 6 4 * 6 3 * 6 2 * 6, 5 6)
+
+warp: cream
+weft: madder cream
+`},{name:"plain-weave",title:"Plain weave",source:`draft "Plain weave"
+note "Over one, under one. The simplest cloth there is, and the firmest."
+
+threading: 1 2
+tieup:     1 2
+treadling: 1 2
+
+warp: indigo
+weft: cream
+`},{name:"rosepath",title:"Rosepath",source:`draft "Rosepath"
+note "A point twill with an extra thread on shaft 1 at the turn, treadled the same way it is threaded."
+
+let rose = 1..4 1 4..2
+
+threading: rose
+tieup:     twill(2/2)
+treadling: rose
+
+warp: cream
+weft: madder
+`},{name:"satin-5",title:"Five-shaft satin",source:`draft "Five-shaft satin"
+note "Each end dips under one pick in five, and no two dips touch. That is what makes satin smooth."
+
+threading: 1..5
+tieup:     satin(5, 2)
+treadling: 1..5
+
+warp: gold
+weft: plum
+`},{name:"summer-and-winter",title:"Summer and winter",source:`draft "Summer and winter"
+note "Light on dark on one side and dark on light on the other. Shafts 1 and 2 tie the pattern down, and each further shaft is a block of its own."
+
+let unit(block) = 1 block 2 block
+
+threading: each(unit, 3 * 3 4 * 3 3 4 3)
+// Treadles 1 and 2 weave the ground, 3 and 4 the first block, 5 and 6 the second.
+tieup:     1+2 3+4  1+3 2+3  1+4 2+4
+
+let first  = interleave(1 2, 3 4 4 3)
+let second = interleave(1 2, 5 6 6 5)
+treadling: first * 3 second * 3 first second first
+
+warp: linen
+weft: linen navy
+`},{name:"tartan",title:"A tartan of its own",source:`draft "A tartan of its own"
+note "A tartan is a 2/2 twill with the same stripes in the warp and the weft. This sett is made up, and belongs to no clan."
+
+let half = navy * 4 green * 12 black * 2 green * 4 gold * 2 green * 4 black * 2 navy * 14 rust * 3
+
+threading: 1..4
+tieup:     twill(2/2)
+treadling: 1..4
+
+warp: mirror(half)
+weft: mirror(half)
+ends 188
+picks 188
+`},{name:"twill-2-2",title:"2/2 twill",source:`draft "2/2 twill"
+note "Over two, under two, and one step along each pick. Most tweed is woven this way."
+
+threading: 1..4
+tieup:     twill(2/2)
+treadling: 1..4
+
+warp: charcoal
+weft: silver
+`},{name:"waffle",title:"Waffle weave",source:`draft "Waffle weave"
+note "Long floats on both sides frame a hollow, and the cloth crumples into cells when it is washed. The floats are the point here."
+
+threading: point(1..5)
+tieup:     1+3+4+5 2+4+5 3+5 4 5
+treadling: point(1..5)
+
+warp: ochre
+weft: cream
+`}];function pe(t,e){for(;e!==0;)[t,e]=[e,t%e];return t}function R(t,e){return t/pe(t,e)*e}var te="#2f3e75",ne="#f3ead7";function P(t){return t.lift.kind==="treadles"?t.lift.treadling.length:t.lift.plan.length}function F(t){return{ends:t.ends??R(t.threading.length,t.warp.length),picks:t.picks??R(P(t),t.weft.length)}}function Ce(t){let[e,n]=[t.threading.length,P(t)],{ends:s=1/0,picks:o=1/0}=t,r={acrossEnds:s>=e*2,acrossPicks:o>=n*2};return{ends:r.acrossEnds?e:s,picks:r.acrossPicks?n:o,tiling:r}}function B(t){return[...new Set(t)].filter(e=>e!==0).sort((e,n)=>e-n)}function j(t){let{lift:e}=t;if(e.kind==="plan")return[...e.plan];let n=new Map;return e.treadling.map(s=>{let o=n.get(s);if(!o){let r=new Set;for(let i of s)for(let a of e.tieup[i-1]??[])r.add(a);o=B(r),n.set(s,o)}return o})}function S(t,e){return t[e%t.length]}function at(t,e){let n=new Map;for(let s=0;s<e;s++){let o=S(t,s);n.set(o,(n.get(o)??0)+1)}return n}function*lt(t,e){for(let n=0;n<t.ends;n++)for(let s of Y(t.picks,o=>t.warpUp(o,n),e.acrossPicks))yield{thread:"end",number:n+1,start:s.start+1,length:s.length,side:s.value?"face":"back"};for(let n=0;n<t.picks;n++)for(let s of Y(t.ends,o=>t.warpUp(n,o),e.acrossEnds))yield{thread:"pick",number:n+1,start:s.start+1,length:s.length,side:s.value?"back":"face"}}function Y(t,e,n){let s=[];for(let i=0;i<t;i++){let a=e(i),c=s.at(-1);c?.value===a?c.length++:s.push({start:i,length:1,value:a})}if(!n)return s;let o=s[0];if(s.length===1)return[{...o,length:1/0}];let r=s.at(-1);return r.value!==o.value?s:(r.length+=o.length,s.slice(1))}function $e(t){let e=[0];for(let n=1;n<t.length;n++){let s=e[n-1];for(;s>0&&t[n]!==t[s];)s=e[s-1];e.push(t[n]===t[s]?s+1:0)}return t.length-e.at(-1)}function H(t){let e=$e(t);return t.length%e===0?e:t.length}function ct(t){let{ends:e,picks:n}=t,s=e+n,o=(m,g)=>m<e?t.warpUp(g-e,m):!t.warpUp(m-e,g),r=m=>m<e?e:0,i=m=>m<e?s:e,a=-1,c=new Int32Array(s).fill(a),l=new Int32Array(s),d=new Uint8Array(s),h=[],u=[],p=0,b=m=>(c[m]=l[m]=p++,h.push(m),d[m]=1,{thread:m,next:r(m)});for(let m=0;m<s;m++){if(c[m]!==a)continue;let g=[b(m)];for(;g.length>0;){let y=g.at(-1),{thread:k}=y;if(y.next<i(k)){let $=y.next++;if(!o(k,$))continue;c[$]===a?g.push(b($)):d[$]&&(l[k]=Math.min(l[k],c[$]));continue}g.pop();let N=g.at(-1)?.thread;if(N!==void 0&&(l[N]=Math.min(l[N],l[k])),l[k]===c[k]){let $=h.splice(h.lastIndexOf(k));for(let D of $)d[D]=0;u.push($)}}}return u.reverse().map(m=>{let g=m.sort((y,k)=>y-k);return{ends:g.filter(y=>y<e).map(y=>y+1),picks:g.filter(y=>y>=e).map(y=>y-e+1)}})}var W=1e5,A=1024,ve=4e6,An=2e7;function Se(t){for(let[r,i]of[[t.shafts,"shafts"],[t.treadles,"treadles"]])if(r>A)return{message:`that needs ${Oe(r)} ${i}, and the most is ${Oe(A)}`};let e=Ce(t),n=Math.max(e.ends,t.threading.length),s=Math.max(e.picks,P(t)),o=0;for(let r=0;r<n;r++)o+=Math.max(1,S(t.threading,r).length)*s;if(o>ve)return{message:`one repeat has ${Oe(o)} crossings to look at, and the most is ${Oe(ve)}`,help:"write one repeat, and set the size of the cloth with `ends` and `picks`"};if(Nn(t)>An)return{message:"this draft presses too many treadles with too many shafts to work out"}}function Nn({lift:t}){if(t.kind==="plan")return 0;let e=0;for(let n of new Set(t.treadling))for(let s of n)e+=t.tieup[s-1]?.length??0;return e}var Oe=t=>t.toLocaleString("en-US");var C=class t{picks;ends;#e;constructor(e,n,s){this.picks=e,this.ends=n,this.#e=new Uint8Array(e*n);for(let o=0;o<e;o++)for(let r=0;r<n;r++)this.#e[o*n+r]=s(o,r)?1:0}static parse(e){let n=e.split(/\r?\n/).map((o,r)=>({cells:o.replace(/\s+/g,""),line:r+1})).filter(o=>o.cells!==""),s=n[0]?.cells.length??0;if(s===0)throw new le("the grid is empty");if(s*n.length>ve)throw new le(`the grid is ${n.length} by ${s}, and the most is ${ve.toLocaleString("en-US")} squares`);for(let{cells:o,line:r}of n){let i=/[^#xX1.\-0]/.exec(o);if(i)throw new le(`line ${r} has "${i[0]}"; use # where the warp is on top and . where the weft is`);if(o.length!==s)throw new le(`line ${r} has ${o.length} squares, but the first row has ${s}`)}return new t(n.length,s,(o,r)=>/[#xX1]/.test(n[o].cells[r]))}warpUp(e,n){return this.#e[e*this.ends+n]===1}toString(){let e=[];for(let n=0;n<this.picks;n++)e.push(this.rowKey(n));return e.join(`
+`)}rowKey(e){let n="";for(let s=0;s<this.ends;s++)n+=this.warpUp(e,s)?"#":".";return n}columnKey(e){let n="";for(let s=0;s<this.picks;s++)n+=this.warpUp(s,e)?"#":".";return n}equals(e){return this.picks===e.picks&&this.ends===e.ends&&this.#e.every((n,s)=>n===e.#e[s])}},le=class extends Error{name="GridError"};function K(t,e=P(t),n=t.threading.length){let s=new Map,o=j(t).map(i=>{let a=s.get(i)??new Set(i);return s.set(i,a),a}),r=t.shed==="rising";return new C(e,n,(i,a)=>{let c=S(o,i);return S(t.threading,a).some(d=>c.has(d))===r})}var Pe={acrossEnds:!0,acrossPicks:!0};function Pt(t){let{ends:e,picks:n,tiling:s}=Ce(t);return{grid:K(t,n,e),tiling:s}}function Ie(t,e=Pe){if(!e.acrossEnds&&!e.acrossPicks)return t;let n=Array.from({length:t.ends},(i,a)=>t.columnKey(a)),s=Array.from({length:t.picks},(i,a)=>t.rowKey(a)),o=e.acrossEnds?H(n):t.ends,r=e.acrossPicks?H(s):t.picks;return new C(r,o,(i,a)=>t.warpUp(i,a))}function It(t){let e=t.ends,n=Rn(t);if(n)return n;if(e<3||t.picks!==e)return;let s=Dn(t);if(s===void 0)return;let o=Array.from({length:e},(i,a)=>t.warpUp(0,a)).filter(Boolean).length;if(s===1||s===e-1)return`${Cn(t)} twill`;if(pe(s,e)!==1||o!==1&&o!==e-1)return;let r=Math.min(s,e-s);return`${e}-shaft ${o===1?"sateen":"satin"}, move ${r}`}function Rn(t){let e=Y(t.ends,a=>t.warpUp(0,a),!0),n=Y(t.picks,a=>t.warpUp(a,0),!0),s=a=>a.length===2&&a[0].length===a[1].length;if(!s(e)||!s(n))return;let o=t.warpUp(0,0);for(let a=0;a<t.picks;a++){let c=t.warpUp(a,0)!==o;for(let l=0;l<t.ends;l++)if(t.warpUp(a,l)!==(t.warpUp(0,l)!==c))return}let r=e[0].length,i=n[0].length;return r===1&&i===1?"plain weave":r===1?`${i}/${i} warp rib`:i===1?`${r}/${r} weft rib`:r===i?`${r}/${r} basket weave`:`${r}/${i} basket weave`}function Dn(t){let e=t.ends,n=t.rowKey(1%t.picks),s=(n+n).indexOf(t.rowKey(0));if(!(s<=0)){for(let o=0;o<t.picks;o++){let r=(o+1)%t.picks;for(let i=0;i<e;i++)if(t.warpUp(r,(i+s)%e)!==t.warpUp(o,i))return}return s}}function Cn(t){let e=Y(t.ends,s=>t.warpUp(0,s),!0),n=e[0].value?e:[...e.slice(1),e[0]];return On(n.map(s=>s.length)).join("/")}function On(t){let e=t;for(let n=2;n<t.length;n+=2){let s=[...t.slice(n),...t.slice(0,n)];(s.map((r,i)=>r-e[i]).find(r=>r!==0)??0)>0&&(e=s)}return e}function Wt(t){let e=Pn(t),n=[new Set,new Set];for(let[a,c]of e.entries())for(let l of c)n[a%2===0?0:1].add(l);let[s,o]=n,r=[B([...s].filter(a=>!o.has(a))),B([...o].filter(a=>!s.has(a)))];return e.every((a,c)=>a.some(l=>r[c%2===0?0:1].includes(l)))&&e.length>1?r:void 0}function Pn(t){let{threading:e,ends:n=1/0}=t;return n<=e.length?e.slice(0,n):[...e,...e].slice(0,n)}function fe(t){let{grid:e,tiling:n}=Pt(t),s=ct(e),o=In(e,n,t.maxFloat??1/0),r=t.threading.length,i=P(t),a=e.ends===r&&e.picks===i,c=Ie(a?e:K(t),Pe),l=(t.ends??1/0)>=r&&(t.picks??1/0)>=i;return{layers:s,holdsTogether:s.length===1,longest:o.longest,structure:l?It(c):void 0,repeat:{ends:c.ends,picks:c.picks},patternRepeat:{ends:R(c.ends,H(t.warp)),picks:R(c.picks,H(t.weft))},warpShare:Wn(e),tabby:Wt(t),problems:[..._n(s,e,t.layers??1),...Un(o,t,e)]}}function In(t,e,n){let s={longest:{},tooLong:{end:0,pick:0}};for(let o of lt(t,e)){if(o.length>=(o.thread==="end"?t.picks:t.ends))continue;let r=`${o.thread}${o.side==="face"?"Face":"Back"}`;o.length>(s.longest[r]?.length??0)&&(s.longest[r]=o),o.length>n&&s.tooLong[o.thread]++}return s}function Wn(t){let e=0;for(let n=0;n<t.picks;n++)for(let s=0;s<t.ends;s++)t.warpUp(n,s)&&e++;return e/(t.picks*t.ends)}function _n(t,e,n){let s=[],o=i=>i.ends.length+i.picks.length===1,r=t.filter(i=>!o(i));for(let i of["end","pick"]){let a=t.filter(o).flatMap(p=>i==="end"?p.ends:p.picks),c=p=>i==="end"?e.columnKey(p-1):e.rowKey(p-1),l=p=>c(p).includes("#")&&c(p).includes("."),d=i==="end"?"weft":"warp",h=a.filter(p=>!l(p)).sort((p,b)=>p-b),u=a.filter(l).sort((p,b)=>p-b);h.length>0&&s.push({kind:"loose",message:`${We(i,h)} ${Ut(h)} never caught by the ${d}`,help:`each ${i} has to go over some ${i==="end"?"picks":"ends"} and under others`}),u.length>0&&s.push({kind:"loose",message:`${We(i,u)} ${Ut(u)} not woven in, and can be pulled out`,help:"it only lies between other threads, over some and under the rest; let one of them cross it the other way"})}if(r.length===n)return s;if(r.length<=1)n>1&&r.length===1&&s.push({kind:"layers",message:`the draft asks for ${n} separate layers, but they are joined into one cloth`,help:"look for a pick that catches ends of another layer, or remove `layers` if one cloth is what you want"});else{let i=r.map((a,c)=>`${c===0?"top":c===r.length-1?"bottom":"middle"}: ${We("end",a.ends)} with ${We("pick",a.picks)}`);s.push({kind:"layers",message:`the cloth comes off the loom as ${r.length} separate layers (${i.join("; ")})`,help:n===1?`if you mean to weave ${r.length} cloths at once, say so with \`layers ${r.length}\`; otherwise let a thread of one cross into the other`:`the draft asks for ${n}`})}return s}function Un({longest:t,tooLong:e},n,s){let o=n.maxFloat;return o===void 0?[]:[[e.end,_t(t.endFace,t.endBack)],[e.pick,_t(t.pickFace,t.pickBack)]].flatMap(([i,a])=>{if(i===0||!a)return[];let c=a.thread==="end"?"warp":"weft",[l,d]=a.thread==="end"?[s.picks,"picks"]:[s.ends,"ends"],h=n[d]===void 0&&a.start+a.length-1>l;return[{kind:"float",message:`${i===1?`one ${c} float is`:`${i} ${c} floats are`} longer than ${o}; the longest is ${_e(a)}`,help:h?`it runs from one repeat into the next; if ${l} ${d} is the whole cloth, add \`${d} ${l}\``:"a long float snags; change the tie-up, or add plain weave picks between pattern picks"}]})}function _t(t,e){return(e?.length??0)>(t?.length??0)?e:t}function _e(t){let e=t.thread==="end"?"pick":"end",n=`${t.length} ${e}${t.length===1?"":"s"}`;return`${t.thread} ${t.number} across ${n} from ${e} ${t.start}, on the ${t.side}`}var Ut=t=>t.length===1?"is":"are";function We(t,e){return e.length===1?`${t} ${e[0]}`:e.length<=8?`${t}s ${e.slice(0,-1).join(", ")} and ${e.at(-1)}`:`${t}s ${e.slice(0,8).join(", ")} and ${e.length-8} more`}function ut({repeat:t,patternRepeat:e}){return t.ends===e.ends&&t.picks===e.picks?[["Repeat",t]]:[["Weave repeat",t],["With colours",e]]}function dt(t){if(!t)return"not on this threading";let e=16,n=s=>s.length>e?`${s.slice(0,e).join("+")} and ${s.length-e} more`:s.join("+");return`shafts ${n(t[0])} against ${n(t[1])}`}function ht(t){let e=Ft(Array.from({length:t.ends},(r,i)=>t.columnKey(i))),n=Ft(Array.from({length:t.picks},(r,i)=>t.rowKey(i))),s=e.firsts,o=n.firsts.map(r=>s.flatMap((i,a)=>t.warpUp(r,i)?[a+1]:[]));return{title:"",notes:[],shafts:e.firsts.length,treadles:o.length,shed:"rising",threading:e.numbers.map(r=>[r]),lift:{kind:"treadles",tieup:o,treadling:n.numbers.map(r=>[r])},warp:[te],weft:[ne]}}function Ft(t){let e=new Map,n=[];return{numbers:t.map((o,r)=>{let i=e.get(o)??e.size+1;return e.has(o)||n.push(r),e.set(o,i),i}),firsts:n}}var Fn=1e7,Bt=400;function pt(t,e=Fn){let n=j(t),o=[...new Map(n.filter(g=>g.length>0).map(g=>[g.join(" "),g])).values()],{bricks:r,complete:i}=jn(o),a=Bn(t),c=a&&a.treadles<o.length?a:void 0,l=Hn(o,r,c?.treadles??o.length,e),d=i&&l.proven;if(!l.presses&&c)return{draft:c,proven:d};let h=l.presses??o.map((g,y)=>[y]),u=new Map,p=new Map(o.map((g,y)=>[g.join(" "),h[y]])),b=n.map(g=>{let y=p.get(g.join(" "))??[];for(let k of y)u.has(k)||u.set(k,u.size+1);return B(y.map(k=>u.get(k)))}),m=[...u.keys()].map(g=>r[g]);return{draft:{...t,treadles:Math.max(1,m.length),lift:{kind:"treadles",tieup:m.length>0?m:[[]],treadling:b}},proven:d}}function Bn(t){let{lift:e}=t;if(e.kind==="plan"||e.treadling.some(r=>r.length>2))return;let n=B(e.treadling.flat());if(n.length===0)return;let s=new Map(n.map((r,i)=>[r,i+1])),o=e.treadling.map(r=>r.map(i=>s.get(i)));return{...t,treadles:n.length,lift:{kind:"treadles",tieup:n.map(r=>e.tieup[r-1]),treadling:o}}}function jn(t){let e=new Set(t.map(s=>s.join(" "))),n=[...t];if(n.length>=Bt)return{bricks:n,complete:!1};for(let s=0;s<n.length;s++){let o=new Set(n[s]);for(let r of t){let i=r.filter(c=>o.has(c)),a=i.join(" ");if(!(i.length===0||e.has(a))){if(n.length>=Bt)return{bricks:n,complete:!1};e.add(a),n.push(i)}}}return{bricks:n,complete:!0}}function Ue(t){return t.reduce((e,n)=>e|1n<<BigInt(n),0n)}function Hn(t,e,n,s){let o,r=n,i=0,a=[],c=e.map(Ue);for(let[u]of t.entries()){let p=c[u],b=c.flatMap((g,y)=>y!==u&&(g&~p)===0n?[y]:[]);if(i+=c.length+b.length*b.length/2,i>s)return{presses:o,proven:!1};let m=[[u]];for(let[g,y]of b.entries())for(let k=g+1;k<b.length;k++){let N=b[k];(c[y]|c[N])===p&&m.push([y,N])}a.push(m)}let l=new Set,d=u=>u.filter(p=>!l.has(p)).length,h=u=>{let p,b=0;for(let m of a){if(i+=m.length,i>s)return;if(m.some(y=>y.every(k=>l.has(k))))continue;b++;let g=m.filter(y=>d(y)<=u);if(g.length===0)return!1;(!p||g.length<p.length)&&(p=g)}if(!p)return!0;if(b>u+u*l.size+u*(u-1)/2)return!1;p.sort((m,g)=>d(m)-d(g));for(let m of p){let g=m.filter(k=>!l.has(k));for(let k of g)l.add(k);let y=h(u-g.length);if(y!==!1)return y;for(let k of g)l.delete(k)}return!1};for(;r>1;){l.clear();let u=h(r-1);if(u===void 0)return{presses:o,proven:!1};if(!u)break;o=a.map(p=>p.find(b=>b.every(m=>l.has(m)))),r=new Set(o.flat()).size}return{presses:o,proven:!0}}var Z=new Map(Object.entries({white:"#ffffff",cream:"#f3ead7",linen:"#ddcfb0",silver:"#c3c7cb",grey:"#868b91",charcoal:"#3b3f45",black:"#17181a",gold:"#dba52c",ochre:"#bd7f22",orange:"#db6d28",rust:"#a4472c",red:"#bf2f33",madder:"#8f2d32",rose:"#d68a96",plum:"#6b2f52",violet:"#6a4f9a",indigo:"#2f3e75",navy:"#1d2747",blue:"#2f66ab",sky:"#8fb6d6",teal:"#1f6f73",green:"#3f7d44",moss:"#7a8b41",olive:"#5b5d2c",brown:"#6b4a33"}));var Gn=78;function Be(t){let{lift:e}=t,n=[];t.title&&n.push(`draft ${jt(t.title)}`);for(let l of t.notes)n.push(`note ${jt(l)}`);n.length>0&&n.push("");let o=[...t.threading,...e.kind==="plan"?e.plan:e.tieup].reduce((l,d)=>Math.max(l,d.at(-1)??0),1),r=[];t.shafts!==o&&r.push(`shafts ${t.shafts}`),t.shed==="sinking"&&r.push("shed sinking"),t.ends!==void 0&&r.push(`ends ${t.ends}`),t.picks!==void 0&&r.push(`picks ${t.picks}`),t.maxFloat!==void 0&&r.push(`maxfloat ${t.maxFloat}`),t.layers!==void 0&&r.push(`layers ${t.layers}`),r.length>0&&n.push(...r,"");let i=11;n.push(me("threading: ",t.threading.map(Fe))),e.kind==="plan"?n.push(me("liftplan: ".padEnd(i),e.plan.map(Fe))):(n.push(me("tieup: ".padEnd(i),e.tieup.map(Fe))),n.push(me("treadling: ",e.treadling.map(Fe))));let a=(l,d)=>l.length===1&&l[0]===d,c=[];return a(t.warp,te)||c.push(me("warp: ",t.warp.map(se))),a(t.weft,ne)||c.push(me("weft: ",t.weft.map(se))),c.length>0&&n.push("",...c),`${n.join(`
+`)}
+`}function se(t){return Vn.get(t)??t}var Vn=new Map([...Z].map(([t,e])=>[e,t]));function Fe(t){return t.length===0?"0":t.join("+")}function jt(t){return`"${t.replace(/[\p{Cc}\u2028\u2029]+/gu," ").replace(/["\\]/g,"\\$&")}"`}function me(t,e){let n=[""];for(let s of ft(e).split(/(?<!\*) (?!\*)/)){let o=n.at(-1);o!==""&&t.length+o.length+1+s.length>Gn?n.push(s):n[n.length-1]=o===""?s:`${o} ${s}`}return t+n.join(`
+${" ".repeat(t.length)}`)}var zn=64;function ft(t){let e=H(t);if(e<t.length)return`${Ht(t.slice(0,e))} * ${t.length/e}`;let n=qn(t);if(n)return n;let s=[],o=0;for(;o<t.length;){let r=Kn(t,o),i=Xn(t,o);i&&i.size*(i.times-1)>=r-1?(s.push(`${Ht(t.slice(o,o+i.size))} * ${i.times}`),o+=i.size*i.times):r>=3?(s.push(`${t[o]}..${t[o+r-1]}`),o+=r):(s.push(t[o]),o++)}return s.join(" ")}function Ht(t){let e=ft(t);return e.includes(" ")?`(${e})`:e}function qn(t){let e=t.length,n=Math.floor(e/2)+1;if(n<4)return;let[s,o]=e%2===1?["mirror",e-1]:["point",e];for(let r=n;r<e;r++)if(t[r]!==t[o-r])return;return`${s}(${ft(t.slice(0,n))})`}function Kn(t,e){let n=r=>{let i=t[r];return i!==void 0&&/^[1-9]\d*$/.test(i)?Number(i):NaN},s=n(e+1)-n(e);if(Math.abs(s)!==1)return 1;let o=2;for(;n(e+o)-n(e+o-1)===s;)o++;return o}function Xn(t,e){let n,s=1,o=Math.min(zn,Math.floor((t.length-e)/2));for(let r=1;r<=o;r++){let i=0;for(;e+r+i<t.length&&t[e+i]===t[e+r+i];)i++;let a=1+Math.floor(i/r),c=r*(a-1);a>1&&c>s&&(n={size:r,times:a},s=c)}return n}function He(t){let{ends:e,picks:n}=F(t),{problems:s,tabby:o}=fe(t),r=[`# ${t.title||"Weaving instructions"}`,""],i=t.lift.kind==="treadles"?`${re(t.shafts,"shaft")} and ${re(t.treadles,"treadle")}`:re(t.shafts,"shaft");r.push(`${re(e,"end")} by ${re(n,"pick")}, on ${i} with a ${t.shed} shed.`);let a=["ends","picks"].filter(h=>t[h]===void 0).map(h=>`\`${h}\``);a.length>0&&r.push("",`This is only as big as it takes to show the pattern. Add ${a.join(" and ")} to the draft to choose the size of the cloth.`);for(let h of t.notes)r.push("",h);if(s.length>0){r.push("","## Before you start","");for(let{message:h,help:u}of s)r.push(`- **${Vt(h)}.** ${Vt(u)}.`)}r.push("","## 1. Wind the warp",""),r.push(...Gt(t.warp,e,"end")),new Set(t.warp).size>1&&r.push("","In order, starting from end 1:","",...Qn(t.warp,e)),r.push("","## 2. Thread the heddles","");let c=es(t,e);r.push("| Shaft | Heddles |","| ---: | ---: |");for(let h=1;h<=t.shafts;h++)r.push(`| ${h} | ${c.get(h)??0} |`);r.push("","The shaft for each end, starting from end 1 at the right:","");let l=t.threading.map(h=>ts(h));r.push(...zt(l,e,h=>ns(h),"end"));let d=3;if(t.lift.kind==="treadles"&&(r.push("",`## ${d++}. Tie up the treadles`,"","| Treadle | Shafts |","| ---: | --- |"),t.lift.tieup.forEach((h,u)=>r.push(`| ${u+1} | ${h.length>0?mt(h):"none"} |`))),r.push("",`## ${d}. Weave`,""),r.push(...Gt(t.weft,n,"pick"),""),o){let h=t.shed==="rising"?"raise":"lower";r.push(`For a plain weave hem, ${h} ${je(o[0])}, then ${je(o[1])}, and repeat. ${Yn(t,o)}`.trim(),"")}return r.push(...Jn(t,n)),`${r.join(`
+`)}
+`}function Yn({lift:t},e){if(t.kind==="plan")return"";let[n,s]=e.map(r=>Zn(r,t.tieup));if(n&&s)return n.length===1&&s.length===1?`Those are treadles ${n[0]} and ${s[0]}.`:`For that, press ${n.join(" and ")}, then ${s.join(" and ")}.`;let o=n??s;return o?`Pressing ${o.join(" and ")} does the ${n?"first":"second"} of these, but the other takes one more treadle, or a change to the tie-up.`:"The treadles are not tied for this, so it takes two more, or a change to the tie-up."}function Zn(t,e){let n=Ue(t),s=e.flatMap((r,i)=>{let a=Ue(r);return a!==0n&&(a&~n)===0n?[{bits:a,treadle:i+1}]:[]}),o=s.find(({bits:r})=>r===n);if(o)return[o.treadle];for(let[r,i]of s.entries()){let a=s.slice(r+1).find(({bits:c})=>(i.bits|c)===n);if(a)return[i.treadle,a.treadle]}}function Jn(t,e){let{lift:n}=t,s=j(t),o=Math.min(e,R(P(t),t.weft.length)),r=new Set(t.weft).size>1,i=Array.from({length:o},(d,h)=>{let u=r?` ${se(S(t.weft,h))} |`:"",p=S(s,h),b=` ${p.length>0?mt(p):"none"} |`;if(n.kind==="plan")return`${b}${u}`;let m=S(n.treadling,h);return` ${m.length>0?m.join(" and "):"none"} |${b}${u}`}),a=t.shed==="rising"?"Raises":"Lowers",c=[...n.kind==="treadles"?["Press",a]:[a.slice(0,-1)],...r?["Colour"]:[]],l=[`| Pick | ${c.join(" | ")} |`,`| ---: |${" --- |".repeat(c.length)}`];return zt(i,e,(d,h)=>[...l,...d.map((u,p)=>`| ${h+p+1} |${u}`)],"pick")}function zt(t,e,n,s){let o=t.slice(0,e),r=e>t.length?H(t):$e(o),i=o.slice(0,r),a=Math.floor(e/r),c=e%r;if(a<=1&&c===0)return n(i,0);if(a<=1)return n(Array.from({length:e},(h,u)=>S(i,u)),0);let d=[`${s==="end"?"Thread":"Weave"} these ${re(r,s)} ${a} times:`,"",...n(i,0)];return c>0&&d.push("",`Then the first ${c===1?s:re(c,s)} of them once more.`),d}function Gt(t,e,n){return[...at(t,e)].map(([s,o])=>`- ${se(s)}: ${re(o,n)}`)}function Qn(t,e){let n=c=>{let l=[];for(let d of c){let h=l.at(-1);h?.colour===d?h.length++:l.push({colour:d,length:1})}return l.map(({colour:d,length:h})=>`${h} ${se(d)}`).join(", ")},s=H(t),o=Math.floor(e/s),r=e%s,i=t.slice(0,s);if(o<=1)return[`- ${n(Array.from({length:e},(c,l)=>S(t,l)))}`];let a=[`- ${o} times: ${n(i)}`];return r>0&&a.push(`- then: ${n(i.slice(0,r))}`),a}function es(t,e){let n=new Map;for(let s=0;s<e;s++)for(let o of S(t.threading,s))n.set(o,(n.get(o)??0)+1);return n}function ts(t){return t.length===0?"none":t.join("+")}function ns(t){let s=[];for(let o=0;o<t.length;o+=20){let r=t.slice(o,o+20),i=Array.from({length:Math.ceil(r.length/4)},(c,l)=>r.slice(l*4,(l+1)*4).join(" ")),a=t.length>20?`ends ${o+1} to ${o+r.length}: `:"";s.push(`- ${a}\`${i.join(" · ")}\``)}return s}var mt=t=>t.join(", "),Vt=t=>t[0].toUpperCase()+t.slice(1);function je(t){return t.length===1?`shaft ${t[0]}`:`shafts ${mt(t.slice(0,-1))} and ${t.at(-1)}`}function re(t,e){return`${t.toLocaleString("en-US")} ${e}${t===1?"":"s"}`}var qt=1e3,ss=120;function oe(t,e){return Te(t,{firstPick:"bottom",...e},48)}function Te(t,e,n=1){let s=F(t),o=(c,l,d)=>{if(c!==void 0)return Math.min(c,qt);let h=d===void 0?l*Math.ceil(n/l):l;return Math.min(h,ss)},r=o(e.ends,s.ends,t.ends),i=o(e.picks,s.picks,t.picks),a=(c,l,d)=>l!==void 0&&l>c?[`${c} of ${l} ${d}`]:[];return{ends:r,picks:i,part:[...a(r,t.ends,"ends"),...a(i,t.picks,"picks")].join(" and "),endAt:e.firstEnd==="left"?c=>c:c=>r-1-c,pickAt:e.firstPick==="bottom"?c=>i-1-c:c=>c}}var Xt="#20242c",rs="#c9cdd4",Yt="#8a909b",os="#ffffff";function qe(t,e={}){let n=e.cell??12,s=Te(t,e,24),o=K(t,s.picks,s.ends),{lift:r}=t,i=r.kind==="treadles"?t.treadles:t.shafts,a=1,c=1,l=c+a/2,d=l+t.shafts+a,h=s.ends+a,u=h+i+a/2,p=u+c,b=d+s.picks,m=E=>l+t.shafts-E,g=new ze;for(let E=0;E<s.ends;E++){for(let L of S(t.threading,s.endAt(E)))g.square(E,m(L));for(let L=0;L<s.picks;L++)o.warpUp(s.pickAt(L),s.endAt(E))&&g.square(E,d+L)}r.kind==="treadles"&&r.tieup.forEach((E,L)=>E.forEach(U=>g.square(h+L,m(U))));let y=r.kind==="treadles"?r.treadling:r.plan;for(let E=0;E<s.picks;E++)for(let L of S(y,s.pickAt(E)))g.square(h+L-1,d+E);let k=R(t.threading.length,t.warp.length),N=R(P(t),t.weft.length),$=E=>(e.firstEnd==="left"?E:s.ends-E)%k===0,D=E=>(e.firstPick==="bottom"?s.picks-E:E)%N===0,I=()=>!1,q=[Ge(0,l,s.ends,t.shafts,$,I),Ge(0,d,s.ends,s.picks,$,D),Ge(h,d,i,s.picks,I,D),...r.kind==="treadles"?[Ge(h,l,i,t.shafts,I,I)]:[]],ae=[`<rect x="-1" y="-1" width="${p+2}" height="${b+2}" fill="${os}"/>`,...is(t,s,d,u),`<path fill="none" stroke="${rs}" stroke-width="0.06" d="${q.map(E=>E.light).join("")}"/>`,`<path fill="${Xt}" d="${g}"/>`,`<path fill="none" stroke="${Yt}" stroke-width="0.1" d="${q.map(E=>E.heavy).join("")}"/>`];return Zt(t,"Draft",{left:-1,top:-1,width:p+2,height:b+2,cell:n},ae,s)}function ce(t,e={}){let n=e.cell??10,s=e.side==="back",o=s?{...e,firstEnd:e.firstEnd==="left"?"right":"left"}:e,r=oe(t,o),i=K(t,r.picks,r.ends),a=(u,p)=>i.warpUp(r.pickAt(u),r.endAt(p))!==s,c=new Ve,l=new Ve;for(let u=0;u<r.ends;u++){let p=S(t.warp,r.endAt(u));for(let b of Y(r.picks,m=>a(m,u),!1))b.value&&c.add(p,u,b.start,1,b.length)}for(let u=0;u<r.picks;u++){let p=S(t.weft,r.pickAt(u));for(let b of Y(r.ends,m=>a(u,m),!1))b.value||l.add(p,b.start,u,b.length,1)}let d=[`<rect width="${r.ends}" height="${r.picks}" fill="${Xt}"/>`,...l.draw("across"),...c.draw("along")];return Zt(t,s?"Back of the cloth":"Cloth",{left:0,top:0,width:r.ends,height:r.picks,cell:n},d,r)}var Ve=class{#e=new Map;add(e,n,s,o,r){let i=this.#e.get(e)??[];i.push([n,s,o,r]),this.#e.set(e,i)}draw(e){return[...this.#e].flatMap(([n,s])=>{let o=(r,i,a)=>{let c=s.map(([l,d,h,u])=>e==="along"?`M${x(l+.5)} ${x(d+a)}v${x(u-a*2)}`:`M${x(l+a)} ${x(d+.5)}h${x(h-a*2)}`);return`<path stroke="${r}" stroke-width="${x(i)}" d="${c.join("")}"/>`};return[o(Kt(n,"#000000",.38),.92,.02),o(n,.72,.08),o(Kt(n,"#ffffff",.22),.32,.2)]})}};function is(t,e,n,s){let o=new Map,r=a=>{let c=o.get(a)??new ze;return o.set(a,c),c};for(let a=0;a<e.ends;a++)r(S(t.warp,e.endAt(a))).rect(a,0,1,1);for(let a=0;a<e.picks;a++)r(S(t.weft,e.pickAt(a))).rect(s,n+a,1,1);let i=`M0 0h${e.ends}v1h${-e.ends}zM${x(s)} ${x(n)}h1v${e.picks}h-1z`;return[...[...o].map(([a,c])=>`<path fill="${a}" d="${c}"/>`),`<path fill="none" stroke="${Yt}" stroke-width="0.1" d="${i}"/>`]}function Ge(t,e,n,s,o,r){let i="",a="";for(let c=0;c<=n;c++){let l=`M${x(t+c)} ${x(e)}v${s}`;c===0||c===n||o(c)?a+=l:i+=l}for(let c=0;c<=s;c++){let l=`M${x(t)} ${x(e+c)}h${n}`;c===0||c===s||r(c)?a+=l:i+=l}return{light:i,heavy:a}}var ze=class{#e="";rect(e,n,s,o){this.#e+=`M${x(e)} ${x(n)}h${x(s)}v${x(o)}h${x(-s)}z`}square(e,n){this.rect(e+.08,n+.08,.84,.84)}toString(){return this.#e}};function Zt(t,e,n,s,o){let{left:r,top:i,width:a,height:c,cell:l}=n,d=`${e}${t.title?` of ${t.title}`:""}, ${o.ends} ends by ${o.picks} picks`;return[`<svg xmlns="http://www.w3.org/2000/svg" viewBox="${r} ${i} ${x(a)} ${x(c)}" width="${x(a*l)}" height="${x(c*l)}" role="img">`,`<title>${as(d)}</title>`,...s,"</svg>",""].join(`
+`)}function x(t){return String(Math.round(t*100)/100).replace(/^(-?)0\./,"$1.")}function Kt(t,e,n){let s=o=>{let r=parseInt(t.slice(o,o+2),16),i=parseInt(e.slice(o,o+2),16);return Math.round(r+(i-r)*n).toString(16).padStart(2,"0")};return`#${s(1)}${s(3)}${s(5)}`}function as(t){return Ee(t.replace(/[^\t\n\r\x20-\ud7ff\ue000-\ufffd\u{10000}-\u{10ffff}]/gu,""))}function Ee(t){return t.replace(/[&<>"']/g,e=>`&#${e.charCodeAt(0)};`)}var _=class extends Error{name="WifError"};function bt(t){let e=new gt(t),n=e.warnings;if(e.sections.size===0)throw new _("this is not a WIF file: it has no [SECTION] headings");let s=($,D)=>{let I=e.number($,"Threads");if(I!==void 0&&I>=1)return xe(I,`[${$}] Threads`,W);let q=Math.max(0,...D.map(ae=>e.highestKey(ae)));if(q===0)throw new _(`the file does not say how many threads the ${$.toLowerCase()} has`);return n.push(`[${$}] does not give the number of threads, so ${q} is taken from the threads listed`),xe(q,`[${$}] threads`,W)};if(!e.sections.has("threading"))throw new _("the file has no [THREADING] section");let o=s("WARP",["THREADING"]),r=s("WEFT",["TREADLING","LIFTPLAN"]),i=e.sets("THREADING",o),a=e.highestKey("TREADLING")>0&&e.highestKey("TIEUP")>0,c=e.highestKey("LIFTPLAN")>0;if(!a&&!c)throw new _("the file has neither a [TIEUP] with a [TREADLING] nor a [LIFTPLAN], so it says nothing about lifting");let l;if(a){let $=e.sets("TREADLING",r),D=$.reduce((U,ee)=>Math.max(U,ee.at(-1)??0),1),I=e.number("WEAVING","Treadles")??1,q=xe(Math.max(D,I,e.highestKey("TIEUP")),"the number of treadles",A),ae=e.values("TIEUP"),E=$.flatMap(U=>U.filter(ee=>!ae.has(ee)))[0];E!==void 0&&n.push(`treadle ${E} is pressed, but [TIEUP] does not say what it is tied to`);let L=e.sets("TIEUP",q);l={kind:"treadles",tieup:L,treadling:Ke($,U=>U.join())},c&&$.every(U=>U.every(ee=>L[ee-1].length===0))&&(n.push("the [TIEUP] and [TREADLING] move no shafts, so the [LIFTPLAN] is used"),l=void 0)}l??={kind:"plan",plan:Ke(e.sets("LIFTPLAN",r),$=>$.join())};let d=l.kind==="plan"?l.plan:l.tieup,h=[...i,...d].reduce(($,D)=>Math.max($,D.at(-1)??0),1),u=e.number("WEAVING","Shafts")??h;u<h&&n.push(`the file says ${u} shafts but uses shaft ${h}`);let p=e.palette(),b=($,D,I)=>{let q=p.get(e.number($,"Color")??0)??I,ae=e.values(`${$} COLORS`),E=Array.from({length:D},(L,U)=>{let ee=ae.get(U+1);return(ee&&p.get(ge(ee.value.split(",")[0])??0))??q});return Ke(E,L=>L)},m=e.boolean("WEAVING","Rising Shed");m===void 0&&n.push("the file does not say whether shafts rise or sink, so a rising shed is assumed");let g=[...e.values("NOTES")].sort(([$],[D])=>$-D).map(([,{value:$}])=>$.trim()),y={title:e.text("TEXT","Title"),notes:g.filter($=>$!==""),shafts:xe(Math.max(u,h),"the number of shafts",A),treadles:l.kind==="treadles"?l.tieup.length:0,shed:m===!1?"sinking":"rising",threading:Ke(i,$=>$.join()),lift:l,warp:b("WARP",o,te),weft:b("WEFT",r,ne),ends:o,picks:r},k=Se(y);if(k)throw new _(k.message);let N=20;return n.length>N&&n.splice(N,1/0,`and ${n.length-N} more like these`),{draft:y,warnings:n}}function Ke(t,e){let n=$e(t.map(e));return n*2<=t.length?t.slice(0,n):[...t]}function xe(t,e,n){if(t<=n)return t;throw new _(`${e} is ${t.toLocaleString("en-US")}, and the most is ${n.toLocaleString("en-US")}`)}function ge(t){let e=/^\s*(\d{1,9})(?:\.0*)?\s*(?:;.*)?$/.exec(t)?.[1];return e===void 0?void 0:Number(e)}var gt=class{sections=new Map;warnings=[];constructor(e){let n;for(let[s,o]of e.replace(/^\ufeff/,"").split(/\r\n|\r|\n/).entries()){let r=o.trim();if(r===""||r.startsWith(";"))continue;let i=/^\[([^\]]+)\]/.exec(r)?.[1]?.trim().toLowerCase();if(i!==void 0){n=this.sections.get(i)??new Map,this.sections.set(i,n);continue}let a=r.indexOf("=");if(!n||a===-1)continue;let c=r.slice(0,a).trim().toLowerCase();n.has(c)?this.warnings.push(`line ${s+1} repeats "${r.slice(0,a).trim()}"; the first one is used`):n.set(c,{value:r.slice(a+1).trim(),line:s+1})}}text(e,n){return this.#e(e,n)?.value??""}number(e,n){let s=this.#e(e,n);return s&&ge(s.value.split(",")[0])}boolean(e,n){let s=this.#e(e,n)?.value.split(";")[0].trim().toLowerCase();if(!(s===void 0||s===""))return["true","on","yes","1"].includes(s)}values(e){let n=new Map;for(let[s,o]of this.sections.get(e.toLowerCase())??[]){let r=ge(s);r!==void 0&&r>0&&n.set(r,o)}return n}highestKey(e){return[...this.values(e).keys()].reduce((n,s)=>Math.max(n,s),0)}sets(e,n){let s=this.values(e),o=Array.from({length:n},()=>[]),r=0;for(let[i,{value:a,line:c}]of s){let d=a.split(";")[0].split(",").filter(h=>h.trim()!=="").map(h=>{let u=ge(h);if(u===void 0)throw new _(`line ${c}: "${h.trim()}" in [${e}] is not a number`);return xe(u,`line ${c}: a number in [${e}]`,A)});i>n?r++:o[i-1]=B(d)}return r>0&&this.warnings.push(`[${e}] lists ${r} more than the ${n} it should, and they are left out`),o}palette(){let e=this.text("COLOR PALETTE","Range").split(";")[0].split(",").map(ge),[n=0,s=255]=e;(s<=n||e.length===1&&e[0]!==void 0)&&(this.warnings.push("the colour range is not two rising numbers, so 0 to 255 is assumed"),[n,s]=[0,255]);let o=new Map;for(let[r,{value:i,line:a}]of this.values("COLOR TABLE")){let c=i.split(";")[0].split(",").map(ge);if(c.length<3||c.slice(0,3).includes(void 0)){this.warnings.push(`line ${a}: colour ${r} is not three numbers, so it is left out`);continue}let l=c.slice(0,3).map(d=>{let h=(d-n)/(s-n);return Math.round(Math.min(1,Math.max(0,h))*255)});o.set(r,`#${l.map(d=>d.toString(16).padStart(2,"0")).join("")}`)}return o}#e(e,n){return this.sections.get(e.toLowerCase())?.get(n.toLowerCase())}};function wt(t){let{ends:e,picks:n}=F(t),{lift:s}=t,o=[...new Set([...t.warp,...t.weft])],r=l=>o.indexOf(l)+1,i=new Map;i.set("TEXT",t.title?[`Title=${Jt(t.title)}`]:[]),i.set("NOTES",t.notes.map((l,d)=>`${d+1}=${Jt(l)}`)),i.set("WEAVING",[`Shafts=${t.shafts}`,`Treadles=${s.kind==="treadles"?t.treadles:t.shafts}`,`Rising Shed=${t.shed==="rising"}`]),i.set("WARP",[`Threads=${e}`,`Color=${r(t.warp[0])}`]),i.set("WEFT",[`Threads=${n}`,`Color=${r(t.weft[0])}`]),i.set("COLOR PALETTE",[`Entries=${o.length}`,"Range=0,255"]),i.set("COLOR TABLE",o.map((l,d)=>`${d+1}=${ls(l)}`)),i.set("THREADING",be(e,l=>Xe(S(t.threading,l)))),s.kind==="treadles"?(i.set("TIEUP",be(s.tieup.length,l=>Xe(s.tieup[l]))),i.set("TREADLING",be(n,l=>Xe(S(s.treadling,l))))):i.set("LIFTPLAN",be(n,l=>Xe(S(s.plan,l)))),i.set("WARP COLORS",t.warp.length>1?be(e,l=>String(r(S(t.warp,l)))):[]),i.set("WEFT COLORS",t.weft.length>1?be(n,l=>String(r(S(t.weft,l)))):[]);let a=[...i].filter(([,l])=>l.length>0),c=["[WIF]","Version=1.1","Date=April 20, 1997","Developers=wif@mhsoft.com","Source Program=Heddle","","[CONTENTS]",...a.map(([l])=>`${l}=true`)];for(let[l,d]of a)c.push("",`[${l}]`,...d);return`${c.join(`\r
+`)}\r
+`}function be(t,e){return Array.from({length:t},(n,s)=>`${s+1}=${e(s)}`)}function Xe(t){return t.length===0?"0":t.join(",")}function ls(t){return[1,3,5].map(e=>parseInt(t.slice(e,e+2),16)).join(",")}function Jt(t){return t.replace(/[\p{Cc}\u2028\u2029]+/gu," ").trim()}var cs=/\r\n|\r|\n/;function yt(t,e){let n=t.slice(0,e).split(cs);return{line:n.length,column:n.at(-1).length+1}}var f=class extends Error{name="SourceError";diagnostic;constructor(e,n,s){super(e),this.diagnostic={severity:"error",message:e,span:n,...s===void 0?{}:{help:s}}}};var kt=5e6;function Me(t,e){let n=t[0],s=t.findIndex(o=>o.kind!==n.kind);if(s!==-1)throw new f(`this is made of ${t[s].kind}, but the steps before it are ${n.kind}`,e[s],"a sequence holds one or the other; to repeat a colour, write it as in indigo * 4");return G(n,t.flatMap(o=>o.steps))}function G(t,e){return{kind:t.kind,steps:e}}function Le(t){return t===1?"1 step":`${t.toLocaleString("en-US")} steps`}var ie=new Map(Object.entries({point:V("point(steps)",1,t=>{let e=t.value(0);return G(e,[...e.steps,...[...e.steps].reverse().slice(1,-1)])}),mirror:V("mirror(steps)",1,t=>{let e=t.value(0);return G(e,[...e.steps,...[...e.steps].reverse().slice(1)])}),reverse:V("reverse(steps)",1,t=>{let e=t.value(0);return G(e,[...e.steps].reverse())}),rotate:V("rotate(steps, by)",2,t=>{let e=t.value(0),n=t.number(1)%e.steps.length;return G(e,[...e.steps.slice(n),...e.steps.slice(0,n)])}),take:V("take(steps, how_many)",2,t=>{let e=t.value(0),n=t.number(1);if(n>e.steps.length)throw new f(`there are only ${e.steps.length} steps to take from`,t.spanOf(1));return G(e,e.steps.slice(0,n))}),shift:V("shift(steps, by, size)",3,t=>{let e=t.number(2);return{kind:"numbers",steps:Qt(t,t.numbers(0),t.number(1),e)}}),advance:V("advance(steps, times, by, size)",4,t=>{let e=t.numbers(0),n=t.number(1),s=t.number(2),o=t.number(3);return t.reserve(e.steps.length*n,0),{kind:"numbers",steps:Array.from({length:n},(i,a)=>Qt(t,e,s*a,o)).flat()}}),interleave:{usage:"interleave(steps, steps, …)",fewest:2,most:1/0,run:t=>{let e=Array.from({length:t.count},(o,r)=>t.value(r)),n=e.reduce((o,r)=>{let i=R(o,r.steps.length);return i*e.length>W&&t.reserve(i*e.length),i},1);t.reserve(n*e.length),Me(e,e.map((o,r)=>t.spanOf(r)));let s=[];for(let o=0;o<n;o++)for(let r of e)s.push(r.steps[o%r.steps.length]);return G(e[0],s)}},each:V("each(function, steps)",2,t=>t.applyEach(0,t.value(1))),twill:V("twill(over/under)",1,t=>{let e=t.ratio(0);if(e.length%2!==0)throw new f("a twill's ratio needs an under for every over",t.spanOf(0),"for example: twill(2/2) or twill(3/1/1/3)");if(e.includes(0))throw new f("a twill cannot go over or under 0 threads",t.spanOf(0));let n=e.reduce((r,i)=>r+i,0);vt(n,t.spanOf(0));let o=e.flatMap((r,i)=>Array(r).fill(i%2===0)).flatMap((r,i)=>r?[i]:[]);return $t(t,n,r=>o.map(i=>(i+r)%n+1))}),satin:V("satin(shafts, move)",2,t=>{let{shafts:e,move:n}=en(t,"satin");return $t(t,e,s=>{let o=s*n%e+1;return Array.from({length:e},(r,i)=>i+1).filter(r=>r!==o)})}),sateen:V("sateen(shafts, move)",2,t=>{let{shafts:e,move:n}=en(t,"sateen");return $t(t,e,s=>[s*n%e+1])})}));function V(t,e,n){return{usage:t,fewest:e,most:e,run:n}}function Qt(t,e,n,s){return vt(s,t.spanOf(t.count-1)),t.reserve(e.steps.length,e.steps.reduce((o,r)=>Math.max(o,r.value.length),1)),e.steps.map(o=>{let r=o.value.find(a=>a>s);if(r!==void 0)throw new f(`${r} does not fit in a size of ${s}`,o.span,"the last value is the number that the steps wrap after, usually the number of shafts");return{value:o.value.map(a=>(a-1+n)%s+1).sort((a,c)=>a-c),span:t.span}})}function $t(t,e,n){return t.reserve(e,e),{kind:"numbers",steps:Array.from({length:e},(o,r)=>({value:n(r).sort((i,a)=>i-a),span:t.span}))}}function vt(t,e){if(t>A)throw new f(`that needs ${t} shafts; the most is ${A}`,e)}function en(t,e){let n=t.number(0),s=t.number(1);vt(n,t.spanOf(0));let o=us(n);if(o.length===0)throw new f(`there is no regular ${e} on ${n} shafts`,t.spanOf(0),"the smallest is on 5 shafts, and 6 has none either");if(s>=n)throw new f(`the move has to be less than the number of shafts, ${n}`,t.spanOf(1));if(!o.includes(s)){let r=o.length<=12?o.join(", "):`${o.slice(0,12).join(", ")} and more`,i=pe(n,s),a=i===1?"makes a twill":`leaves threads uncaught, since both divide by ${i}`;throw new f(`a move of ${s} on ${n} shafts ${a}`,t.spanOf(1),`moves that work on ${n} shafts: ${r}`)}return{shafts:n,move:s}}function us(t){return Array.from({length:Math.max(0,t-3)},(e,n)=>n+2).filter(e=>pe(t,e)===1)}var ue=["draft","note","shafts","treadles","shed","colour","color","let","threading","tieup","treadling","liftplan","warp","weft","ends","picks","maxfloat","layers"],J={space:/\s+|\/\/[^\r\n]*/y,word:/[\p{L}_][\p{L}\p{M}\p{N}_-]*/uy,number:/[0-9]+/y,colour:/#[0-9a-zA-Z]*/y,string:/"(?:[^"\\\r\n]|\\[^\r\n])*"/y,oddString:/['“”‘’][^'“”‘’"\r\n]*['“”‘’]/y,restOfLine:/[^\r\n]*/y,symbol:/\.\.|[(),:=*+/]/y},tn=9,ds={"-":"write a run of numbers with two dots, as in 1..4",".":"write a run of numbers with two dots, as in 1..4","&":"join treadles or shafts with +, as in 1+3","[":"group steps with round brackets, as in (1 2) * 3","{":"group steps with round brackets, as in (1 2) * 3",";":"statements need nothing between them","'":'put text in double quotes, as in "Rosepath"',"×":"write a repeat with *, as in (1 2) * 3","–":"write a run of numbers with two dots, as in 1..4","…":"write a run of numbers with two dots, as in 1..4"};function Ye(t){let e=[],n=[],s=t.startsWith("\uFEFF")?1:0,o=i=>(i.lastIndex=s,i.exec(t)?.[0]),r=(i,a,c)=>{n.push({severity:"error",message:i,span:a,...c===void 0?{}:{help:c}})};for(;s<t.length;){let i=o(J.space);if(i){s+=i.length;continue}let a=o(J.word)??o(J.number)??o(J.colour)??o(J.string)??o(J.symbol);if(a===void 0){let d=o(J.oddString);if(d){let u={start:s,end:s+d.length};r("text needs straight double quotes",u,`write it as "${d.slice(1,-1)}"`),e.push({kind:"string",text:d.slice(1,-1),span:u}),s=u.end;continue}let h=String.fromCodePoint(t.codePointAt(s));if(h==='"'){let u=s+o(J.restOfLine).length;r("this text has no closing quote",{start:s,end:u},"text has to end on the line it starts on"),e.push({kind:"string",text:t.slice(s+1,u).trim(),span:{start:s,end:u}}),s=u;continue}r(`"${h}" means nothing here`,{start:s,end:s+h.length},ds[h]),s+=h.length;continue}if(a==="#"){let d=o(J.restOfLine);r('"#" does not start a comment',{start:s,end:s+1},"write // instead"),s+=d.length;continue}let c={start:s,end:s+a.length};s=c.end;let l=a[0];if(l==='"')e.push({kind:"string",text:a.slice(1,-1).replace(/\\(.)/g,"$1"),span:c});else if(l==="#"){let d=ps(a);d||r(`${a} is not a colour`,c,"a colour has 3 or 6 digits from 0-9 and a-f, as in #a4472c"),e.push({kind:"colour",colour:d??"#000000",span:c})}else/[0-9]/.test(l)?(a.length>tn&&r("this number is too big",c),e.push({kind:"number",value:a.length>tn?1:Number(a),span:c})):/[\p{L}_]/u.test(String.fromCodePoint(a.codePointAt(0)))?e.push(hs(a)?{kind:"statement",word:a,span:c}:{kind:"name",name:a.normalize("NFC"),span:c}):e.push({kind:"symbol",symbol:a,span:c})}return e.push({kind:"end",span:{start:t.length,end:t.length}}),{tokens:e,diagnostics:n}}function hs(t){return ue.includes(t)}function ps(t){if(/^#[0-9a-f]{6}$/i.test(t))return t.toLowerCase();if(/^#[0-9a-f]{3}$/i.test(t))return t.toLowerCase().replace(/[0-9a-f]/g,"$&$&")}var Ze=new Map(Object.entries({harness:"shafts",harnesses:"shafts",frames:"shafts",pedals:"treadles",pedalling:"treadling","tie-up":"tieup","tie-ups":"tieup",peg:"liftplan",pegplan:"liftplan","lift-plan":"liftplan",width:"ends",length:"picks",title:"draft",name:"draft",colors:"color",colours:"colour"}));function Ae(t,e){let n=t.length<=3?1:2;if(t.length>40)return;let o,r=n+1;for(let i of e){if(Math.abs(i.length-t.length)>n)continue;let a=fs(t.toLowerCase(),i.toLowerCase());(a<r||a===r&&nn(t,i)>nn(t,o))&&(o=i,r=a)}return o}function nn(t,e=""){let n=0;for(;n<t.length&&t[n]===e[n];)n++;return n}function fs(t,e){let n=[],s=Array.from({length:e.length+1},(o,r)=>r);for(let o=1;o<=t.length;o++){let r=[o];for(let i=1;i<=e.length;i++){let a=t[o-1]===e[i-1],c=Math.min(s[i]+1,r[i-1]+1,s[i-1]+(a?0:1));o>1&&i>1&&t[o-1]===e[i-2]&&t[o-2]===e[i-1]&&(c=Math.min(c,n[i-2]+1)),r.push(c)}n=s,s=r}return s[e.length]}var sn=100,ms={draft:"string",note:"string",shafts:"number",treadles:"number",ends:"number",picks:"number",maxfloat:"number",layers:"number",shed:"name",colour:"name",color:"name",let:"name",threading:":",tieup:":",treadling:":",liftplan:":",warp:":",weft:":"};function rn(t){let{tokens:e,diagnostics:n}=Ye(t),s=new St(e),o=[];for(;!s.atEnd;)try{o.push(s.statement())}catch(r){if(!(r instanceof f))throw r;n.push(r.diagnostic);let{broken:i}=s;i&&o.push({kind:"broken",...i}),s.skipToStatement()}return n.sort((r,i)=>(r.span?.start??0)-(i.span?.start??0)),{statements:o,diagnostics:n}}var St=class{#e;#t=0;#s=0;broken;#o=0;constructor(e){this.#e=e}get atEnd(){return this.#n().kind==="end"}statement(){this.#s=this.#t+1,this.#o=0,this.broken=void 0;let e=this.#r();if(e.kind!=="statement")throw this.#x(e);let{span:n,word:s}=e;switch(s){case"draft":case"note":return{kind:"text",word:s,text:this.#w(s),span:n};case"shafts":case"treadles":case"ends":case"picks":case"maxfloat":case"layers":{let o=this.#r();if(o.kind!=="number")throw new f(`\`${s}\` needs a number`,n,`for example: ${s} 8`);return this.#h(s),{kind:"number",word:s,value:o.value,valueSpan:o.span,span:n}}case"shed":{let o=this.#r();if(o.kind!=="name"||o.name!=="rising"&&o.name!=="sinking")throw new f("`shed` is either `rising` or `sinking`",o.span);return this.#h(s),{kind:"shed",shed:o.name,span:n}}case"colour":case"color":{let{name:o,span:r}=this.#y(s);this.#d("=",`\`${o}\``,`for example: ${s} ${o} = #a4472c`),this.#s=this.#t;let i=this.#r();if(i.kind!=="colour")throw new f(`\`${o}\` needs a colour`,i.span,`for example: ${s} ${o} = #a4472c`);return this.#h(s),{kind:"colour",name:o,colour:i.colour,span:r}}case"let":{let{name:o,span:r}=this.#y(s),i=this.#i("(")?this.#$():void 0;this.#d("=",`\`${o}\``,`for example: let ${o} = 1 2 3 4`),this.#s=this.#t;let a=this.#c(`\`let ${o}\``,r);return{kind:"let",name:o,body:a,span:r,...i?{parameters:i}:{}}}case"threading":case"tieup":case"treadling":case"liftplan":case"warp":case"weft":return this.#d(":",`\`${s}\``,`for example: ${s}: ${s==="warp"||s==="weft"?"indigo":"1 2 3 4"}`),{kind:"sequence",word:s,body:this.#c(`\`${s}\``,n),span:n}}}skipToStatement(){for(this.#t=this.#s;!this.atEnd&&!this.#R();)this.#t++}#x(e){if(e.kind==="name"){let n=Ze.get(e.name.toLowerCase())??Ae(e.name,ue);return this.#i("=")?new f(`\`${e.name}\` is not a statement`,e.span,`to name a sequence, write: let ${e.name} = …`):new f(`\`${e.name}\` is not a statement`,e.span,n?`did you mean \`${n}\`?`:`statements start with one of: ${ue.join(", ")}`)}return e.kind==="symbol"&&e.symbol===")"?new f("this bracket closes nothing",e.span):new f("a statement has to start here",e.span,`statements start with one of: ${ue.join(", ")}`)}#w(e){let n=this.#r();if(n.kind!=="string")throw new f(`\`${e}\` needs text in double quotes`,n.span,`for example: ${e} "Rosepath"`);return this.#h(e),n.text}#h(e){let n=this.#n();if(!(this.atEnd||this.#S()||this.#i(")")))throw new f(`\`${e}\` takes only one value`,n.span)}#y(e){return this.broken=this.#k(e),this.broken}#k(e){let n=this.#r();if(n.kind==="statement")throw new f(`\`${n.word}\` is a reserved word and cannot be a name`,n.span);if(n.kind!=="name")throw new f(`\`${e}\` needs a name`,n.span);return{name:n.name,span:n.span}}#$(){this.#r();let e=[];do{let n=this.#k("let");if(e.some(s=>s.name===n.name))throw new f(`\`${n.name}\` is used twice`,n.span);e.push(n)}while(this.#u(","));if(!this.#u(")"))throw new f("this list of names needs a closing bracket",this.#n().span);return e}#c(e,n){let s=[];for(;this.#T();)s.push(this.#m());let o=this.#n();if(this.#N(o,s.length>0),s.length===0)throw new f(`${e} needs at least one step`,n);return s.length===1?s[0]:{kind:"sequence",parts:s,span:{start:s[0].span.start,end:s.at(-1).span.end}}}#N(e,n){if(e.kind==="string")throw new f("text does not belong in a sequence",e.span);if(e.kind==="symbol"){if(e.symbol===","&&this.#o===0)throw new f("steps are separated by spaces, not commas",e.span);if(e.symbol===".."&&n)throw new f("a run has one start and one end",e.span,"for example: 1..4");if(e.symbol==="/")throw new f("`/` is only used for a twill's ratio",e.span,"for example: twill(2/2)");if(e.symbol==="*"||e.symbol==="+"||e.symbol==="..")throw new f(`\`${e.symbol}\` needs a step before it`,e.span);if(e.symbol===":"||e.symbol==="=")throw new f(`\`${e.symbol}\` does not belong in a sequence`,e.span);if(e.symbol===")"&&this.#o===0)throw new f("this bracket closes nothing",e.span)}}#m(){let e=this.#v();for(let n=1;this.#i("*");n++){let s=this.#r();if(n>sn)throw new f("there are too many repeats of repeats here",s.span);let o=this.#p();if(!o)throw new f("`*` needs a number of times after it",s.span,"for example: (1 2) * 3");e={kind:"repeat",body:e,times:o,span:{start:e.span.start,end:o.span.end}}}return e}#v(){let e=[this.#a()];for(;this.#i("+");){let n=this.#r();if(!this.#T())throw new f("`+` needs a step after it",n.span,"for example: 1+3");e.push(this.#a())}return e.length===1?e[0]:{kind:"together",parts:e,span:{start:e[0].span.start,end:e.at(-1).span.end}}}#a(){let e=this.#M();if(!this.#i(".."))return e;let n=this.#r(),s=this.#p();if(!s||!["number","name","call"].includes(e.kind))throw new f("`..` needs a number on each side",n.span,"for example: 1..4");return{kind:"range",from:e,to:s,span:{start:e.span.start,end:s.span.end}}}#p(){let{kind:e}=this.#n();return e==="number"||e==="name"?this.#M():void 0}#M(){let e=this.#r();if(e.kind==="number")return{kind:"number",value:e.value,span:e.span};if(e.kind==="colour")return{kind:"colour",colour:e.colour,span:e.span};if(e.kind==="name"){let n=this.#n();return this.#i("(")&&n.span.start===e.span.end?this.#g(e.name,e.span):{kind:"name",name:e.name,span:e.span}}return this.#L(e.span,()=>{let n=this.#c("a pair of brackets",e.span),s=this.#l(e.span);return{...n,span:{start:e.span.start,end:s.end}}})}#g(e,n){let s=this.#r().span;return this.#L(s,()=>{let o=[];do o.push(this.#b(e));while(this.#u(","));let r=this.#l(s);return{kind:"call",name:e,nameSpan:n,values:o,span:{start:n.start,end:r.end}}})}#b(e){let n=this.#n(),s=this.#e[this.#t+1];if(s?.kind!=="symbol"||s.symbol!=="/")return this.#c(`\`${e}\``,n.span);let o=[];do{let r=this.#p();if(!r)throw new f("a ratio is made of numbers",this.#n().span,"for example: 2/2");o.push(r)}while(this.#u("/"));return{kind:"ratio",parts:o,span:{start:n.span.start,end:o.at(-1).span.end}}}#L(e,n){if(++this.#o>sn)throw new f("there are too many brackets inside brackets here",e);let s=n();return this.#o--,s}#l(e){let n=this.#n();if(this.#u(")"))return n.span;throw n.kind==="symbol"&&n.symbol===","?new f("steps are separated by spaces, not commas",n.span):new f("this bracket is never closed",e)}#n(){return this.#e[this.#t]}#r(){let e=this.#n();return e.kind!=="end"&&this.#t++,e}#i(e){let n=this.#n();return n.kind==="symbol"&&n.symbol===e}#u(e){return this.#i(e)?(this.#t++,!0):!1}#d(e,n,s){if(!this.#u(e))throw new f(`${n} needs \`${e}\` after it`,this.#n().span,s)}#S(){let e=this.#n();if(e.kind==="statement")return!0;let n=this.#e[this.#t+1];return e.kind==="name"&&n?.kind==="symbol"&&(n.symbol===":"||n.symbol==="=")}#R(){let e=this.#n();if(e.kind!=="statement")return this.#S();let n=this.#e[this.#t+1],s=ms[e.word];return n.kind===s||n.kind==="symbol"&&n.symbol===s}#T(){let e=this.#n();return e.kind==="number"||e.kind==="colour"?!0:e.kind==="name"?!this.#S():e.kind==="symbol"&&e.symbol==="("}};var on=400,gs=50;function Et(t){let{statements:e,diagnostics:n}=rn(t),s=new Tt;for(let i of e)s.add(i);let o=s.finish(n.some(i=>i.severity==="error")),r=[...n,...s.diagnostics].sort((i,a)=>(i.span?.start??t.length+1)-(a.span?.start??t.length+1));return o&&!r.some(i=>i.severity==="error")?{draft:o,diagnostics:r}:{diagnostics:r.filter(i=>i.severity==="error")}}var an=new Map,Tt=class{diagnostics=[];#e=new Set;#t=new Map;#s=new Map;#o=new Map;#x=new Set;#w=new Set;#h=[];#y="";#k="rising";#$=0;#c=0;#N=0;add(e){this.#m(()=>this.#M(e))}#m(e){let n=this.#c;try{return e()}catch(s){if(!(s instanceof f))throw s;s instanceof we||this.#v(s.diagnostic),this.#c=n;return}}#v(e){let{message:n,span:s}=e,o=`${s?.start}-${s?.end} ${n}`;this.#e.has(o)||this.diagnostics.push(e),this.#e.add(o)}#a(e,n,s){this.#v({severity:"error",message:e,...n?{span:n}:{},...s===void 0?{}:{help:s}})}#p(e,n){this.#v({severity:"warning",message:e,span:n})}#M(e){switch(e.kind){case"text":e.word==="note"?this.#h.push(e.text):(this.#g(e.word,e.span),this.#y=e.text);return;case"number":{let{word:n,value:s,valueSpan:o}=e;this.#g(n,e.span);let r=n==="shafts"||n==="treadles"?A:W;if(s<1||s>r)throw new f(`\`${n}\` can be from 1 to ${r.toLocaleString("en-US")}`,o);this.#s.set(n,{value:s,span:o});return}case"shed":this.#g("shed",e.span),this.#k=e.shed;return;case"colour":{let{span:n,colour:s}=e;this.#b(e.name,n,{value:{kind:"colours",steps:[{value:s,span:n}]}});return}case"let":{let{name:n,span:s,parameters:o,body:r}=e;if(o){let i={parameters:o,body:r};this.#b(n,s,this.#m(()=>this.#L(n,i))?{lambda:i}:{})}else{let i=this.#m(()=>this.#l(r,an));this.#b(n,s,i?{value:i}:{})}return}case"sequence":{this.#g(e.word,e.span);let n=this.#m(()=>this.#l(e.body,an));this.#o.set(e.word,{value:n,span:e.span,bodySpan:e.body.span});return}case"broken":this.#t.has(e.name)||this.#b(e.name,e.span,{})}}#g(e,n){if(this.#x.has(e)){let s=e==="draft"?"a file describes one draft":"remove one of them";throw new f(`\`${e}\` is given twice`,n,s)}this.#x.add(e)}#b(e,n,s){if(ie.has(e))throw new f(`\`${e}\` is a built-in function; choose another name`,n);if(this.#t.has(e))throw new f(`\`${e}\` is already defined`,n);if(this.#w.has(e))throw new f(`\`${e}\` has already been used as a yarn colour`,n,"define it before the first place it is used, or choose another name");this.#t.set(e,{span:n,used:!1,...s})}#L(e,{parameters:n,body:s}){let o=new Set(n.map(l=>l.name));for(let{name:l,span:d}of n)if(ie.has(l))throw new f(`\`${l}\` is a built-in function; choose another name`,d);let r=(l,d)=>{if(l===e&&!o.has(l))throw new f(`\`${l}\` cannot use itself`,d,"a function can only use names defined before it");if(o.has(l)||ie.has(l))return;let h=this.#t.get(l);if(h)h.used=!0;else if(Z.has(l))this.#w.add(l);else throw this.#i(l,d,o)},i=0,a=l=>{if(++i>on)throw new f("this goes too many levels deep",l.span);c(l),i--},c=l=>{switch(l.kind){case"number":case"colour":return;case"name":return r(l.name,l.span);case"range":return a(l.from),a(l.to);case"repeat":return a(l.body),a(l.times);case"together":case"sequence":case"ratio":return l.parts.forEach(a);case"call":return r(l.name,l.nameSpan),l.values.forEach(a)}};return a(s),!0}#l(e,n){if(this.#f(1,e.span),++this.#c>on)throw new f("this goes too many levels deep",e.span);let s=this.#n(e,n);return this.#c--,s}#n(e,n){switch(e.kind){case"number":{let{value:s,span:o}=e;return{kind:"numbers",steps:[{value:s===0?[]:[s],span:o}]}}case"colour":return{kind:"colours",steps:[{value:e.colour,span:e.span}]};case"name":return this.#r(e.name,e.span,n);case"range":{let s=this.#d(e.from,n),o=this.#d(e.to,n),r=Math.abs(o-s)+1;this.#f(r,e.span);let i=o<s?-1:1,{span:a}=e;return{kind:"numbers",steps:Array.from({length:r},(c,l)=>({value:[s+l*i],span:a}))}}case"together":return this.#S(e.parts.map(s=>this.#u(s,n)),e.span);case"repeat":{let s=this.#d(e.times,n),o=this.#l(e.body,n);return this.#W(o.steps.length*s,e.span),G(o,Array.from({length:s},()=>o.steps).flat())}case"sequence":{let s=0,o=e.parts.map(r=>{let i=this.#l(r,n);return s+=i.steps.length,this.#E(s,e.span),i});return this.#f(s,e.span),Me(o,e.parts.map(r=>r.span))}case"call":return this.#R(e,n)}}#r(e,n,s){let o=s.get(e);if(o)return o;let r=this.#t.get(e);if(r){if(r.used=!0,r.lambda){let{parameters:c}=r.lambda,l=`${e}(${c.map((d,h)=>h+1).join(", ")})`;throw new f(`\`${e}\` has blanks to fill in`,n,`for example: ${l}`)}if(!r.value)throw new we(n);return r.value}let i=Z.get(e);if(i)return this.#w.add(e),{kind:"colours",steps:[{value:i,span:n}]};let a=ie.get(e);throw a?new f(`\`${e}\` is a function and needs brackets`,n,`write it as ${a.usage}`):this.#i(e,n,s.keys())}#i(e,n,s){if(/^x\d*$/i.test(e))return new f(`\`${e}\` is not defined`,n,"write a repeat with *, as in (1 2) * 3");if(++this.#N>gs)return new f(`\`${e}\` is not defined`,n);let o=Ae(e,[...s,...this.#t.keys()]),r=o?void 0:Ze.get(e.toLowerCase());if(r)return new f(`\`${e}\` is not defined`,n,`the word for that here is \`${r}\``);let i=o??Ae(e,[...Z.keys(),...ie.keys(),...ue]),a=i?`did you mean \`${i}\`?`:`names have to be defined first, as in: let ${e} = 1 2 3 4`;return new f(`\`${e}\` is not defined`,n,a)}#u(e,n){return ln(this.#l(e,n),e.span)}#d(e,n,s=1){let{steps:o}=this.#u(e,n),r=o[0].value;if(o.length!==1||r.length>1){let a=o.length>1?Le(o.length):"several numbers at once";throw new f(`this has to be one number, but it is ${a}`,e.span)}let i=r[0]??0;if(i<s||i>W)throw new f(`this number can be from 1 to ${W.toLocaleString("en-US")}`,e.span);return i}#S(e,n){let s=e.reduce((i,a)=>a.steps.length>i.steps.length?a:i).steps.length,o=e.find(({steps:i})=>i.length!==s&&i.length!==1);if(o){let[i,a]=o===e[0]?[o.steps.length,s]:[s,o.steps.length];throw new f(`\`+\` joins ${Le(i)} to ${Le(a)}`,n,"both sides need the same number of steps, or one of them just one")}let r=[];for(let i=0;i<s;i++){let a=e.flatMap(({steps:c})=>c[c.length===1?0:i].value);this.#f(1+a.length,n),r.push({value:B(a),span:n})}return{kind:"numbers",steps:r}}#R(e,n){let{name:s,nameSpan:o,values:r,span:i}=e,a=ie.get(s);if(!a){let u=this.#T(s,o,n);if(r.length!==u.parameters.length){let p=u.parameters.map(b=>b.name).join(", ");throw new f(`\`${s}\` has ${Je(u.parameters.length,"blank")} to fill in, but is given ${Je(r.length,"value")}`,i,`write it as ${s}(${p})`)}return this.#D(u,r.map(p=>this.#C(p,n)))}if(r.length<a.fewest||r.length>a.most){let u=a.most===1/0?`at least ${Je(a.fewest,"value")}`:Je(a.fewest,"value");throw new f(`\`${s}\` takes ${u}, but is given ${r.length}`,i,`write it as ${a.usage}`)}let c=u=>r[u],l=u=>{let p=this.#C(c(u),n);return this.#f(p.steps.length,i),p},d={span:i,count:r.length,spanOf:u=>c(u).span,value:l,numbers:u=>ln(l(u),c(u).span),number:u=>{let p=c(u);if(p.kind==="ratio")throw cn(p.span);return this.#d(p,n)},ratio:u=>{let p=c(u);if(p.kind!=="ratio")throw new f(`\`${s}\` needs a ratio`,p.span,"for example: twill(2/2)");return p.parts.map(b=>this.#d(b,n,0))},applyEach:(u,p)=>{let b=c(u);if(b.kind!=="name")throw new f("this has to be the name of a function",b.span,`write it as ${a.usage}`);let m=this.#T(b.name,b.span,n);if(m.parameters.length!==1)throw new f(`\`each\` fills in one blank, but \`${b.name}\` has ${m.parameters.length}`,b.span);let g=[],y=0;for(let k of p.steps){let N=this.#D(m,[G(p,[k])]);y+=N.steps.length,this.#E(y,i),g.push(N)}return Me(g,g.map(()=>b.span))},reserve:(u,p=1)=>{this.#E(u,i),this.#f(u*p,i)}},h=a.run(d);return this.#E(h.steps.length,i),h}#T(e,n,s){let o=s.has(e)?void 0:this.#t.get(e);if(o&&(o.used=!0),o?.lambda)return o.lambda;throw o&&!o.value?new we(n):o||s.has(e)||Z.has(e)?new f(`\`${e}\` has no blanks to fill in`,n,`to put things side by side, leave a space: ${e} (…)`):ie.has(e)?new f("`each` needs a function made with `let`",n,"for example: let unit(k) = 1 k 2 k"):this.#i(e,n,s.keys())}#D(e,n){return this.#l(e.body,new Map(e.parameters.map((s,o)=>[s.name,n[o]])))}#C(e,n){if(e.kind==="ratio")throw cn(e.span);return this.#l(e,n)}#E(e,n){if(!(e<=W))throw new f(`this makes ${Le(e)}, and the most is ${W.toLocaleString("en-US")}`,n)}#W(e,n){this.#E(e,n),this.#f(e,n)}#f(e,n){if(this.#$>kt)throw new we(n);if(this.#$+=e,this.#$>kt)throw new f("this file is too much work to expand",n)}finish(e){let n=this.#A("threading"),s=this.#A("tieup"),o=this.#A("treadling"),r=this.#A("liftplan"),i=this.#P("warp"),a=this.#P("weft");e||this.#_(),this.#U();let c=s??r;n&&c&&this.#F(n,c),s&&o&&this.#B(s,o);let l=r&&this.#s.get("treadles");if(l&&this.#p("`treadles` does nothing in a draft with a lift plan",l.span),this.#j(),!n||!r&&(!s||!o)||this.#O())return;let d=r?0:this.#s.get("treadles")?.value??s.steps.length,h=this.#s.get("ends")?.value,u=this.#s.get("picks")?.value,p=this.#s.get("maxfloat")?.value,b=this.#s.get("layers")?.value,m={title:this.#y,notes:this.#h,shafts:this.#s.get("shafts")?.value??Math.max(1,un(n),un(c)),treadles:d,shed:this.#k,threading:Ne(n),lift:r?{kind:"plan",plan:Ne(r)}:{kind:"treadles",tieup:bs(Ne(s),d),treadling:Ne(o)},warp:i?.steps.map(g=>g.value)??[te],weft:a?.steps.map(g=>g.value)??[ne],...h===void 0?{}:{ends:h},...u===void 0?{}:{picks:u},...p===void 0?{}:{maxFloat:p},...b===void 0?{}:{layers:b}};return this.#H(m,(r??o).steps.length),this.#O()?void 0:m}#O(){return this.diagnostics.some(e=>e.severity==="error")}#A(e){let n=this.#o.get(e);if(!n?.value)return;if(n.value.kind==="numbers")return n.value;let s=e==="treadling"?"treadle":"shaft";this.#a(`\`${e}\` needs ${s} numbers, but this is a colour`,n.bodySpan)}#P(e){let n=this.#o.get(e);if(n?.value){if(n.value.kind==="colours")return n.value;this.#a(`\`${e}\` needs colours, but this is a number`,n.bodySpan,`for example: ${e}: indigo * 4 cream * 2`)}}#_(){let e=(s,o)=>this.#a(s,void 0,o),n=s=>this.#o.has(s);n("threading")||e("this draft has no threading","for example: threading: 1 2 3 4"),!n("liftplan")&&(!n("tieup")&&!n("treadling")?e("this draft does not say how the shafts move","add `tieup` and `treadling`, or a `liftplan`"):n("tieup")?n("treadling")||e("this draft has a tie-up but no treadling","for example: treadling: 1 2 3 4"):e("this draft has a treadling but no tie-up","for one shaft on each treadle, write: tieup: 1..4"))}#U(){let e=this.#o.get("liftplan"),n=this.#o.get("tieup")??this.#o.get("treadling");!e||!n||this.#a("a draft has either a lift plan or a tie-up and treadling, not both",e.span,"a lift plan already says which shafts move on each pick")}#F(e,n){let s=this.#s.get("shafts");for(let a of[e,n])this.#I(a,s?.value??A,(c,l)=>s?`there ${l?"is no shaft":"are no shafts"} ${c}: this loom has ${s.value}`:`${l?"shaft":"shafts"} ${c} ${l?"is":"are"} too high; the most is ${A}`);if(s)return;let o=new Set;for(let a of new Set(Ne(e)))for(let c of a)o.add(c);let r=n.steps.find(a=>a.value.some(c=>!o.has(c))),i=r?.value.find(a=>!o.has(a));r&&i!==void 0&&this.#p(`shaft ${i} moves, but no end is threaded on it`,r.span)}#B(e,n){let s=this.#s.get("treadles")?.value,o=e.steps.length;if(o>(s??A)){let r=s===void 0?`the most is ${A}`:`this loom has ${s}`;this.#a(`the tie-up has ${o} treadles, but ${r}`,e.steps[s??A].span);return}this.#I(n,o,(r,i)=>`${i?"treadle":"treadles"} ${r} ${i?"is":"are"} not in the tie-up, which has ${o}`)}#I(e,n,s){let o=new Map;for(let{value:r,span:i}of e.steps){let a=r.at(-1)??0;if(a<=n)continue;let c=r.find(d=>d>n),l=o.get(i);l?(l.lowest=Math.min(l.lowest,c),l.highest=Math.max(l.highest,a)):o.set(i,{lowest:c,highest:a})}for(let[r,{lowest:i,highest:a}]of o){let c=i===a;this.#a(s(c?String(i):`${i} to ${a}`,c),r)}}#j(){for(let[e,n]of this.#t)n.used||this.#p(`\`${e}\` is never used`,n.span)}#H(e,n){let s=Se(e);s&&this.#a(s.message,void 0,s.help);let o=[{word:"ends",structure:e.threading.length,colours:e.warp.length,set:e.ends},{word:"picks",structure:n,colours:e.weft.length,set:e.picks}];for(let{word:r,structure:i,colours:a,set:c}of o){let l=R(i,a);c!==void 0||l<=W||this.#a(`the structure repeats every ${i} ${r} and the colours every ${a}, so they only meet after ${l.toLocaleString("en-US")}`,void 0,`say how big the cloth is, for example: ${r} 400`)}}},we=class extends f{constructor(e){super("this depends on a definition with an error",e)}};function ln(t,e){if(t.kind==="numbers")return t;throw new f("this needs numbers, but it is a colour",e,"to repeat a colour, put it first, as in indigo * 4")}function cn(t){return new f("a ratio only makes sense in a twill",t,"for example: twill(2/2)")}function Je(t,e){return`${t} ${e}${t===1?"":"s"}`}function Ne(t){return t.steps.map(e=>e.value)}function un(t){return t.steps.reduce((e,n)=>Math.max(e,n.value.at(-1)??0),0)}function bs(t,e){return Array.from({length:e},(n,s)=>t[s]??[])}function xt(t,e){let{tokens:n}=Ye(t),s=ws(n),o=ys(n),r=n.flatMap((u,p)=>{let{start:b,end:m}=u.span;switch(u.kind){case"statement":return[{start:b,end:m,className:"t-word"}];case"string":return[{start:b,end:m,className:"t-text"}];case"symbol":return[{start:b,end:m,className:"t-mark"}];case"colour":return[{start:b,end:m,className:"t-colour",colour:u.colour}];case"name":{if(o.has(p))return[];let g=s.get(u.name)??Z.get(u.name);return g?[{start:b,end:m,className:"t-colour",colour:g}]:[]}default:return[]}});r.push(...ks(t,n)),r.sort((u,p)=>u.start-p.start);let i=e.flatMap(({span:u,severity:p})=>u?[{start:u.start,end:Math.max(u.end,u.start+1),className:`t-${p}`}]:[]),a=new Set([0,t.length]);for(let{start:u,end:p}of[...r,...i])a.add(u).add(Math.min(p,t.length));let c=[...a].sort((u,p)=>u-p),l="",d=0,h;for(let u=0;u+1<c.length;u++){let[p,b]=[c[u],c[u+1]];for(;d<r.length&&r[d].end<=p;)d++;let m=r[d]&&r[d].start<=p?r[d]:void 0,g=i.find(k=>k.start<=p&&b<=k.end);g!==h&&(l+=`${h?"</span>":""}${g?`<span class="${g.className}">`:""}`,h=g);let y=Ee(t.slice(p,b));if(m){let k=m.colour?` style="--yarn:${m.colour}"`:"";y=`<span class="${m.className}"${k}>${y}</span>`}l+=y}return h&&(l+="</span>"),`${l}
+`}function ws(t){let e=new Map;return t.forEach((n,s)=>{let[o,,r]=t.slice(s+1,s+4);n.kind==="statement"&&(n.word==="colour"||n.word==="color")&&o?.kind==="name"&&r?.kind==="colour"&&e.set(o.name,r.colour)}),e}function ys(t){let e=new Set,n=new Set,s,o=new Set;return t.forEach((r,i)=>{if(r.kind==="statement"){s&&n.add(s),[s,o]=[void 0,new Set];let a=t[i+1];if(r.word!=="let"||a?.kind!=="name")return;s=a.name,e.add(i+1);let c=(l,d)=>{let h=t[l];return h?.kind==="symbol"&&h.symbol===d};for(let l=i+3;c(i+2,"(")&&l<t.length&&!c(l-1,")");l+=2){let d=t[l];if(d?.kind!=="name")break;o.add(d.name)}}else r.kind==="name"&&(n.has(r.name)||o.has(r.name))&&e.add(i)}),e}function ks(t,e){let n=[],s=0;for(let{span:o}of e){for(let r of t.slice(s,o.start).matchAll(/\/\/[^\r\n]*/g)){let i=s+r.index;n.push({start:i,end:i+r[0].length,className:"t-comment"})}s=o.end}return n}function dn(t){return t.trim().split(/\n{2,}/).map(e=>{let n=e.split(`
+`),s=n[0],o=/^(#{1,2}) (.*)$/.exec(s);return o?`<h${o[1].length}>${Qe(o[2])}</h${o[1].length}>`:s.startsWith("| ")?$s(n):s.startsWith("- ")?`<ul>${n.map(r=>`<li>${Qe(r.slice(2))}</li>`).join("")}</ul>`:`<p>${Qe(n.join(" "))}</p>`}).join(`
+`)}function $s(t){let e=r=>r.replace(/^\||\|$/g,"").split("|").map(i=>Qe(i.trim())),n=(r,i)=>`<tr>${e(r).map(a=>`<${i}>${a}</${i}>`).join("")}</tr>`,[s,,...o]=t;return`<table><thead>${n(s,"th")}</thead><tbody>${o.map(r=>n(r,"td")).join("")}</tbody></table>`}function Qe(t){return Ee(t).replace(/\*\*(.+?)\*\*/g,"<strong>$1</strong>").replace(/`(.+?)`/g,"<code>$1</code>")}var et=2,Re=40,de=class t{grid;constructor(e){this.grid=e}static blank(e,n){return new t(new C(e,n,()=>!1))}resized(e,n){let{grid:s}=this;return new t(new C(e,n,(o,r)=>s.warpUp(o%s.picks,r%s.ends)))}with(e,n,s){let{grid:o}=this;return new t(new C(o.picks,o.ends,(r,i)=>r===e&&i===n?s:o.warpUp(r,i)))}inverted(){let{grid:e}=this;return new t(new C(e.picks,e.ends,(n,s)=>!e.warpUp(n,s)))}draw(e){let{ends:n,picks:s}=this.grid,o=l=>n-1-l,r=l=>s-1-l,i="",a="";for(let l=0;l<s;l++)for(let d=0;d<n;d++)this.grid.warpUp(l,d)&&(i+=`M${o(d)} ${r(l)}h1v1h-1z`);for(let l=0;l<=n;l++)a+=`M${l} 0v${s}`;for(let l=0;l<=s;l++)a+=`M0 ${l}h${n}`;let c=e?`<rect x="${o(e.end)+.08}" y="${r(e.pick)+.08}" width="0.84" height="0.84" fill="none" stroke="#d6453d" stroke-width="0.16"/>`:"";return`<svg xmlns="http://www.w3.org/2000/svg" viewBox="-0.1 -0.1 ${n+.2} ${s+.2}" aria-hidden="true"><rect width="${n}" height="${s}" fill="#ffffff"/><path fill="#20242c" d="${i}"/><path fill="none" stroke="#aeb5c0" stroke-width="0.05" d="${a}"/>${c}</svg>`}};function T(t,e){let n=document.getElementById(t);if(!(n instanceof e))throw new Error(`the page has no ${e.name} called ${t}`);return n}var M=T("source",HTMLTextAreaElement),Dt=T("highlight",HTMLPreElement),tt=T("verdict",HTMLParagraphElement),yn=T("messages",HTMLUListElement),vs=T("facts",HTMLDListElement),De=T("picture",HTMLDivElement),Mt=T("readout",HTMLParagraphElement),Lt=T("extent",HTMLSelectElement),hn=T("steps",HTMLElement),X=T("canvas",HTMLDivElement),st={cloth:"panel-picture",back:"panel-picture",draft:"panel-picture",steps:"panel-steps",loom:"panel-loom",paint:"panel-paint"},pn=300,w={draft:void 0,isCurrent:!1,tab:"cloth",pick:0,painting:de.blank(8,8),painted:[],cursor:{pick:0,end:0}},Q={read(t){try{return localStorage.getItem(`heddle.${t}`)}catch{return null}},write(t,e){try{localStorage.setItem(`heddle.${t}`,e)}catch{}}},At=0;function Nt(){clearTimeout(At);let t=M.value,{draft:e,diagnostics:n}=Et(t);Dt.innerHTML=xt(t,n),Rt();let s=e&&fe(e);Ss(n,s),Ts(n,s),vs.replaceChildren(...e&&s?Es(e,s):[]),w.isCurrent=!!e,e&&(w.draft=e,xs(e)),Ct()}function Ss(t,e){let n=t.filter(o=>o.severity==="error").length,s=e?.problems.length===0;tt.className=s?"good":"bad",e?s?tt.textContent=e.layers.length>1?`${e.layers.length} cloths, as you asked`:"This cloth holds together":tt.textContent=e.problems.length===1?"One problem with this cloth":`${e.problems.length} problems with this cloth`:tt.textContent=n===1?"One mistake to put right":`${n} mistakes to put right`}function Ts(t,e){let s=t.slice(0,12).map(({severity:o,message:r,span:i,help:a})=>{let c=O("li",o),l=O(i?"button":"div");if(i&&l instanceof HTMLButtonElement){let{line:d,column:h}=yt(M.value,i.start);l.type="button",l.append(O("span","where",`line ${d}, column ${h}`)," "),l.addEventListener("click",()=>{M.focus(),M.setSelectionRange(i.start,i.end)})}return l.append(...xn(r)),a&&l.append(rt(O("span","help"),a)),c.append(l),c});t.length>12&&s.push(O("li","",`And ${t.length-12} more.`));for(let{message:o,help:r}of e?.problems??[]){let i=rt(O("li","problem"),`${o}.`);i.append(rt(O("span","help"),`${r}.`)),s.push(i)}yn.replaceChildren(...s)}function Es(t,e){let n=[["Loom",t.lift.kind==="plan"?`${t.shafts} shafts, lift plan`:`${t.shafts} shafts, ${t.treadles} treadles`]];e.structure&&n.push(["Structure",e.structure]);for(let[o,{ends:r,picks:i}]of ut(e))n.push([o,`${r} ends by ${i} picks`]);let s=Object.values(e.longest).sort((o,r)=>r.length-o.length)[0];return s&&n.push(["Longest float",_e(s)]),n.push(["Face",`${Math.round(e.warpShare*100)}% warp, ${100-Math.round(e.warpShare*100)}% weft`]),n.push(["Plain weave",dt(e.tabby)]),n.flatMap(([o,r])=>[O("dt","",o),O("dd","",r)])}function xs(t){let{ends:e,picks:n}=F(t),s=T("selvedge",HTMLDivElement),o=ce(t,{ends:Math.min(e,200),picks:Math.min(n,8),cell:5});s.style.backgroundImage=`url("data:image/svg+xml,${encodeURIComponent(o)}")`}function Ct(){let{tab:t,draft:e}=w;for(let n of document.querySelectorAll("[role=tab]")){let s=n.dataset.tab===t;n.setAttribute("aria-selected",String(s)),n.setAttribute("aria-controls",st[n.dataset.tab]),n.tabIndex=s?0:-1}document.body.dataset.tab=t;for(let n of new Set(Object.values(st)))T(n,HTMLDivElement).hidden=n!==st[t];if(T("stale",HTMLDivElement).hidden=w.isCurrent||!e||t==="paint",t==="paint")return he();e&&(t==="steps"?Ls(e):t==="loom"?$n(e):Ms(e,t))}function kn(t){let e=document.querySelector(".tabs"),n=e.getBoundingClientRect().top;w.tab=t,Q.write("tab",t),Ct(),window.scrollBy(0,e.getBoundingClientRect().top-n)}function Ms(t,e){let n=Ot(t);De.className=e==="draft"?"is-draft":"",De.innerHTML=e==="draft"?qe(t,n):ce(t,{...n,side:e==="back"?"back":"face"}),Mt.textContent={cloth:"Pick 1 is at the bottom, as on the loom. Point at the cloth to see which threads cross.",back:"The cloth turned over, so end 1 is on the left.",draft:"Read from the top right. The cloth itself grows upwards, so it is the mirror image of this."}[e];let{part:s}=oe(t,n);s&&(Mt.textContent+=` This shows ${s}.`)}function Ot(t){let e=F(t),n=Lt.value==="whole"?void 0:Number(Lt.value);return{ends:Math.min(pn,n??e.ends,t.ends??1/0),picks:Math.min(pn,n??e.picks,t.picks??1/0)}}function Ls(t){let e=He(t),n=4e5,s=e.length>n?e.lastIndexOf(`
+`,n):e.length;hn.innerHTML=dn(e.slice(0,s)),s<e.length&&hn.append(O("p","","The rest is too long to show here. Save the instructions to read them all."))}function fn(t){let{draft:e}=w,n=De.querySelector("svg");if(!e||!n||w.tab!=="cloth")return;let s=n.getBoundingClientRect(),o=oe(e,Ot(e)),r=Math.min(s.width/o.ends,s.height/o.picks),i=Math.floor((t.clientX-s.left-(s.width-o.ends*r)/2)/r),a=Math.floor((t.clientY-s.top-(s.height-o.picks*r)/2)/r);if(i<0||i>=o.ends||a<0||a>=o.picks)return;let c=o.endAt(i),l=o.pickAt(a),d=S(e.threading,c),h=S(j(e),l).some(u=>d.includes(u))===(e.shed==="rising");Mt.textContent=`End ${c+1}, on shaft ${d.join("+")||"none"}, goes ${h?"over":"under"} pick ${l+1}.`}function $n(t){let{picks:e}=F(t),n=vn(t),s=Math.min(w.pick,n),o=S(t.weft,s),r=S(j(t),s);T("pick-count",HTMLParagraphElement).textContent=t.picks?`Pick ${s+1} of ${e}`:`Pick ${s+1}, which is ${s%e+1} of ${e} in the repeat`;let i=t.shed==="rising"?"raise":"lower",a=r.length>0?je(r):"nothing",c=t.lift.kind==="treadles"?S(t.lift.treadling,s):void 0;T("pick-press",HTMLParagraphElement).textContent=c?c.length>0?`Press ${c.join(" and ")}`:"Press nothing":`${it(i)} ${a}`;let l=O("span","yarn");l.style.background=o;let d=`${it(se(o))} weft.${c?` This ${i}s ${a}.`:""}`;T("pick-lift",HTMLParagraphElement).replaceChildren(l,d),T("pick-back",HTMLButtonElement).disabled=s===0,T("pick-next",HTMLButtonElement).disabled=s===n;let h=Math.min(s+1,16),u={...t,weft:mn(t.weft,s+1-h),lift:{kind:"plan",plan:mn(j(t),s+1-h)}};T("pick-picture",HTMLDivElement).innerHTML=ce(u,{ends:Math.min(oe(t,{}).ends,48),picks:h})}function vn(t){return(t.picks??1e6)-1}function mn(t,e){return t.map((n,s)=>S(t,s+e))}function Sn(t){w.pick=t,Q.write("pick",String(t))}function nt(t){if(!w.draft)return;let e=vn(w.draft);Sn(Math.min(e,Math.max(0,Math.min(w.pick,e)+t))),$n(w.draft)}function he(t=!1){let{painting:e,cursor:n}=w,{grid:s}=e;if(X.innerHTML=e.draw(document.activeElement===X?n:void 0),T("paint-ends",HTMLInputElement).value=String(s.ends),T("paint-picks",HTMLInputElement).value=String(s.picks),t)return;T("paint-undo",HTMLButtonElement).disabled=w.painted.length===0,Q.write("painting",s.toString());let o=Tn();T("paint-preview",HTMLDivElement).innerHTML=ce(o,{ends:40,picks:24});let{problems:r,warpShare:i}=fe(o),a=`${o.shafts} ${o.shafts===1?"shaft":"shafts"} and ${o.treadles} ${o.treadles===1?"treadle":"treadles"}`;T("paint-answer",HTMLParagraphElement).textContent=i===0?"Fill some squares to see what it takes to weave them.":`This needs ${a}. `+(r.length===0?"The cloth holds together.":`But ${r[0].message}.`)}function Tn(){let t=ht(w.painting.grid),{draft:e}=T("paint-pairs",HTMLInputElement).checked?pt(t,1e6):{draft:t};return{...e,title:"Painted",warp:w.draft?.warp??e.warp,weft:w.draft?.weft??e.weft}}function ye(t,e=!0){e&&En(),w.painting=t,w.cursor={pick:Math.min(w.cursor.pick,t.grid.picks-1),end:Math.min(w.cursor.end,t.grid.ends-1)},he()}function En(){w.painted.push(w.painting),w.painted.length>200&&w.painted.shift()}function gn(){let t=w.painted.pop();t&&ye(t,!1)}function bn(t){let e=X.querySelector("svg").getBoundingClientRect(),{ends:n,picks:s}=w.painting.grid,o=Math.floor((t.clientX-e.left)/e.width*n),r=Math.floor((t.clientY-e.top)/e.height*s);if(!(o<0||o>=n||r<0||r>=s))return{pick:s-1-r,end:n-1-o}}function As(){let t,e=s=>{let o=bn(s);if(!t)return;if(!o)return void(t.last=void 0);let r=t.last??o,[i,a]=[o.pick-r.pick,o.end-r.end],c=Math.max(Math.abs(i),Math.abs(a),1),{painting:l}=w;for(let d=0;d<=c;d++){let[h,u]=[r.pick+Math.round(i*d/c),r.end+Math.round(a*d/c)];l.grid.warpUp(h,u)!==t.fill&&(l=l.with(h,u,t.fill))}t.last=o,w.cursor=o,l!==w.painting&&(w.painting=l,he())};X.addEventListener("pointerdown",s=>{let o=bn(s);!o||s.button!==0||(X.setPointerCapture(s.pointerId),En(),t={fill:!w.painting.grid.warpUp(o.pick,o.end)},e(s))}),X.addEventListener("pointermove",e);for(let s of["pointerup","pointercancel"])X.addEventListener(s,()=>t=void 0);for(let s of["focus","blur"])X.addEventListener(s,()=>he(!0));let n={ArrowUp:[1,0],ArrowDown:[-1,0],ArrowLeft:[0,1],ArrowRight:[0,-1]};X.addEventListener("keydown",s=>{if((s.ctrlKey||s.metaKey)&&s.key==="z")return s.preventDefault(),gn();if(Mn(s))return;let{grid:o}=w.painting,{pick:r,end:i}=w.cursor,a=n[s.key];if(a)w.cursor={pick:(r+a[0]+o.picks)%o.picks,end:(i+a[1]+o.ends)%o.ends},he(!0);else if(s.key===" "||s.key==="Enter")ye(w.painting.with(r,i,!o.warpUp(r,i)));else return;s.preventDefault();let c=w.cursor;X.setAttribute("aria-label",`End ${c.end+1}, pick ${c.pick+1}: ${w.painting.grid.warpUp(c.pick,c.end)?"warp on top":"weft on top"}`)});for(let s of["paint-ends","paint-picks"]){let o=T(s,HTMLInputElement);o.addEventListener("change",()=>{let{ends:r,picks:i}=w.painting.grid,a=Math.round(Number(o.value));if(o.value.trim()===""||!(a>=1))return he(!0);let c=Math.min(Re,Math.max(et,a));ye(s==="paint-ends"?w.painting.resized(i,c):w.painting.resized(c,r))})}z("paint-undo",gn),z("paint-invert",()=>ye(w.painting.inverted())),z("paint-clear",()=>ye(de.blank(w.painting.grid.picks,w.painting.grid.ends))),z("paint-copy",()=>w.draft&&ye(Ns(w.draft))),z("paint-use",()=>ot(Be(Tn()))),T("paint-pairs",HTMLInputElement).addEventListener("change",()=>he())}function Ns(t){let e=Ie(K(t)),n=s=>Math.min(Re,s<et?et:s);return new de(e).resized(n(e.picks),n(e.ends))}function ot(t){let e=document.activeElement;Sn(0),M.focus(),M.select(),document.execCommand("insertText",!1,t)||(M.value=t),M.setSelectionRange(0,0),M.scrollTop=0,e instanceof HTMLSelectElement&&e.focus(),Q.write("source",M.value),w.tab==="paint"&&kn("cloth"),Nt()}async function Rs(t){if(t.size>5e6)return ke(`${t.name} is too big to be a weaving draft.`);let n=await t.text();if(!/\.wif$/i.test(t.name)&&!/^\s*\[wif\]/i.test(n))return ot(n);try{let{draft:s,warnings:o}=bt(n);ot(Be(s)),o.length>0&&ke(`${t.name} was read, but ${o.join("; ")}.`)}catch(s){if(!(s instanceof _))throw s;ke(`${t.name} cannot be read: ${s.message}.`)}}function wn(t){Rs(t).catch(()=>ke(`${t.name} cannot be opened.`))}function ke(t){yn.prepend(rt(O("li","problem"),t))}function Ds(t){let{draft:e}=w;if(t!=="heddle"&&!e)return ke("There is no working draft to save yet.");t!=="heddle"&&!w.isCurrent&&ke("What is written now has a mistake in it, so this saves the last version that worked.");let n=(e?.title||"draft").toLowerCase().replace(/[^\p{L}\p{N}]+/gu,"-").replace(/^-+|-+$/g,"")||"draft",s={heddle:()=>[`${n}.heddle`,"text/plain",M.value],wif:()=>[`${n}.wif`,"text/plain",wt(e)],cloth:()=>[`${n}-cloth.svg`,"image/svg+xml",ce(e,Ot(e))],draft:()=>[`${n}-draft.svg`,"image/svg+xml",qe(e)],steps:()=>[`${n}.md`,"text/markdown",He(e)]},[o,r,i]=s[t](),a=document.createElement("a");a.href=URL.createObjectURL(new Blob([i],{type:r})),a.download=o,a.click(),setTimeout(()=>URL.revokeObjectURL(a.href),1e4)}function O(t,e="",n=""){let s=document.createElement(t);return e&&(s.className=e),n&&(s.textContent=n),s}function it(t){return t[0].toUpperCase()+t.slice(1)}function xn(t){let e=t.split("`");return e.length%2===0?[it(t)]:e.flatMap((n,s)=>n===""?[]:s%2===1?[O("code","",n)]:[s===0?it(n):n])}function rt(t,e){return t.append(...xn(e)),t}function Mn(t){return t.ctrlKey||t.altKey||t.metaKey}function z(t,e){T(t,HTMLButtonElement).addEventListener("click",e)}function Rt(){Dt.scrollTop=M.scrollTop}function Cs(){let t=T("examples",HTMLSelectElement);M.addEventListener("input",()=>{Q.write("source",M.value),t.value="",Dt.innerHTML=xt(M.value,[]),Rt(),clearTimeout(At),At=window.setTimeout(Nt,150)}),M.addEventListener("scroll",Rt),t.append(new Option("Choose…",""),...v.map(({title:r,name:i})=>new Option(r,i))),t.addEventListener("change",()=>{let r=v.find(({name:i})=>i===t.value);r&&(ot(r.source),t.value=r.name)});let e=T("file",HTMLInputElement);z("open",()=>e.click()),e.addEventListener("change",()=>{e.files?.[0]&&wn(e.files[0]),e.value=""}),z("save",()=>Ds(T("save-as",HTMLSelectElement).value));let n=r=>r.dataTransfer?.types.includes("Files")??!1;document.addEventListener("dragover",r=>{n(r)&&(r.preventDefault(),document.body.classList.add("dropping"))}),document.addEventListener("dragleave",r=>{r.relatedTarget||document.body.classList.remove("dropping")}),document.addEventListener("drop",r=>{if(!n(r))return;r.preventDefault(),document.body.classList.remove("dropping");let i=r.dataTransfer?.files[0];i&&wn(i)});let s=[...document.querySelectorAll("[role=tab]")];for(let[r,i]of s.entries())i.addEventListener("click",()=>kn(i.dataset.tab)),i.addEventListener("keydown",a=>{let c={ArrowRight:1,ArrowLeft:-1}[a.key];if(c===void 0)return;let l=s[(r+c+s.length)%s.length];l.focus(),l.click()});Lt.addEventListener("change",Ct),De.addEventListener("pointermove",fn),De.addEventListener("pointerdown",fn),z("print",()=>window.print()),z("pick-next",()=>nt(1)),z("pick-back",()=>nt(-1)),z("pick-restart",()=>nt(-1/0)),document.addEventListener("keydown",r=>{let i=r.target instanceof HTMLElement&&r.target.closest("textarea, input, select, [role=tab]"),a={ArrowRight:1,ArrowUp:1,ArrowLeft:-1,ArrowDown:-1}[r.key];w.tab!=="loom"||i||a===void 0||Mn(r)||(r.preventDefault(),nt(a))}),As(),w.pick=Math.max(0,Math.floor(Number(Q.read("pick")))||0);let o=Q.read("tab");o&&Object.hasOwn(st,o)&&(w.tab=o),M.value=Q.read("source")??v.find(({name:r})=>r==="rosepath").source,w.painting=Os()??w.painting,Nt()}function Os(){try{let t=C.parse(Q.read("painting")??"");return new de(t).resized(Math.min(Re,t.picks),Math.min(Re,t.ends))}catch{return}}Cs();})();
+</script>
+  </body>
+</html>
