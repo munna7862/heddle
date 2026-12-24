@@ -187,6 +187,9 @@ function showTab(): void {
   document.body.dataset["view"] = tab;
   for (const id of new Set(Object.values(PANELS))) element(id, HTMLDivElement).hidden = id !== PANELS[tab];
   element("stale", HTMLDivElement).hidden = state.isCurrent || !draft || tab === "paint";
+  // Until something works, there is nothing for these to do.
+  for (const id of ["pick-back", "pick-next", "pick-restart", "paint-copy"]) element(id, HTMLButtonElement).disabled = !draft;
+  if (!draft) element("pick-count", HTMLParagraphElement).textContent = "There is no working draft to weave yet.";
   if (tab === "paint") return showPainting();
   if (!draft) return;
   if (tab === "steps") showSteps(draft);
@@ -452,41 +455,47 @@ function fromCloth(draft: Draft): Painting {
 function replaceSource(text: string): void {
   const focused = document.activeElement;
   goToPick(0);
-  source.focus();
+  source.focus({ preventScroll: true });
   source.select();
   // This old command is the only way to change the text and leave undo working.
   if (!document.execCommand("insertText", false, text)) source.value = text;
   source.setSelectionRange(0, 0);
   source.scrollTop = 0;
-  if (focused instanceof HTMLSelectElement) focused.focus();
   memory.write("source", source.value);
   // The painting is a cloth of its own, so from there nothing new would be seen.
   if (state.tab === "paint") chooseTab("cloth");
   update();
+  // Typing goes on from where it was. On a phone, leaving it in the text would open the keyboard over the cloth.
+  if (!(focused instanceof HTMLElement) || focused === document.body) return;
+  const next = focused.checkVisibility() ? focused : document.querySelector<HTMLElement>("[role=tab][aria-selected=true]")!;
+  next.focus({ preventScroll: true });
 }
 
 async function openFile(file: File): Promise<void> {
   const MOST = 5_000_000;
-  if (file.size > MOST) return explain(`${file.name} is too big to be a weaving draft.`);
+  const name = make("code", "", file.name);
+  if (file.size > MOST) return explain(name, " is too big to be a weaving draft.");
   const text = await file.text();
   if (!/\.wif$/i.test(file.name) && !/^\s*\[wif\]/i.test(text)) return replaceSource(text);
   try {
     const { draft, warnings } = readWif(text);
     replaceSource(toSource(draft));
-    if (warnings.length > 0) explain(`${file.name} was read, but ${warnings.join("; ")}.`);
+    if (warnings.length > 0) explain(name, ` was read, but ${warnings.join("; ")}.`);
   } catch (error) {
     if (!(error instanceof WifError)) throw error;
-    explain(`${file.name} cannot be read: ${error.message}.`);
+    explain(name, ` cannot be read: ${error.message}.`);
   }
 }
 
 /** Opens a file, and says so if even that fails, such as for a folder. */
 function open(file: File): void {
-  openFile(file).catch(() => explain(`${file.name} cannot be opened.`));
+  openFile(file).catch(() => explain(make("code", "", file.name), " cannot be opened."));
 }
 
-function explain(message: string): void {
-  messages.prepend(withText(make("li", "problem"), message));
+function explain(...parts: (string | HTMLElement)[]): void {
+  const item = make("li", "problem");
+  item.append(...parts);
+  messages.prepend(item);
 }
 
 function save(kind: string): void {
@@ -601,7 +610,12 @@ function setUp(): void {
 
   const tabs = [...document.querySelectorAll<HTMLButtonElement>("[role=tab]")];
   for (const [i, button] of tabs.entries()) {
-    button.addEventListener("click", () => chooseTab(button.dataset["tab"] as Tab));
+    button.addEventListener("click", (event) => {
+      const tab = button.dataset["tab"] as Tab;
+      chooseTab(tab);
+      // The arrow keys go from tab to tab here, but someone who came with a pointer means to weave with them.
+      if (tab === "loom" && event.detail > 0) element("pick-next", HTMLButtonElement).focus({ preventScroll: true });
+    });
     button.addEventListener("keydown", (event) => {
       const by = { ArrowRight: 1, ArrowLeft: -1 }[event.key];
       if (by === undefined) return;

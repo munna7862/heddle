@@ -187,7 +187,11 @@ describe("the playground", () => {
     // Starting again with a mistake on the page, there is no picture yet, but painting still works.
     await page.reload();
     assert.match((await verdict())!, /mistake/);
+    await page.click("[data-tab=loom]");
+    assert.match((await page.textContent("#pick-count"))!, /no working draft/);
+    assert.ok(await page.isDisabled("#pick-next"));
     await page.click("[data-tab=paint]");
+    assert.ok(await page.isDisabled("#paint-copy"));
     assert.ok(await page.isVisible("#canvas svg"));
     noFaults();
   });
@@ -209,6 +213,10 @@ describe("the playground", () => {
     assert.equal(await page.textContent("#pick-count"), "Pick 1, which is 1 of 8 in the repeat");
     assert.equal(await page.textContent("#pick-press"), "Press 1");
     assert.ok(await page.isDisabled("#pick-back"));
+    // Having come with the pointer, the arrow keys weave at once.
+    await page.keyboard.press("ArrowRight");
+    assert.equal(await page.textContent("#pick-press"), "Press 2");
+    await page.keyboard.press("ArrowLeft");
     const place = await page.locator("#pick-next").boundingBox();
     await page.click("#pick-next");
     await page.click("#pick-next");
@@ -247,11 +255,16 @@ describe("the playground", () => {
     await page.mouse.up();
     for (const [column, pick] of [[2, 1], [1, 1], [1, 2], [0, 2], [0, 3]] as const) await page.mouse.click(...at(column, pick));
     await page.focus("#canvas");
+    // Up is up: one pick higher and back down again.
+    await page.keyboard.press("ArrowDown");
+    assert.match((await page.getAttribute("#canvas", "aria-label"))!, /pick 3:/);
+    await page.keyboard.press("ArrowUp");
+    assert.match((await page.getAttribute("#canvas", "aria-label"))!, /pick 4:/);
     await page.keyboard.press("ArrowLeft");
     await page.keyboard.press("Space");
     await shoot("paint");
     assert.equal(await page.textContent("#paint-answer"), "This needs 4 shafts and 4 treadles. The cloth holds together.");
-    // The preview leans the way it was painted.
+    // The first square is in the bottom right corner.
     assert.match(await page.innerHTML("#canvas"), /d="M3 3h/);
     await page.click("#paint-use");
     assert.equal(await page.getAttribute("[data-tab=cloth]", "aria-selected"), "true");
@@ -331,7 +344,7 @@ describe("the playground", () => {
     await page.waitForTimeout(500);
     assert.match((await page.textContent("#messages"))!, /a rising shed is assumed/);
     await page.setInputFiles("#file", { name: "bad.wif", mimeType: "text/plain", buffer: Buffer.from("nonsense") });
-    await page.waitForFunction(() => document.querySelector("#messages")!.textContent!.includes("cannot be read"));
+    await page.waitForFunction(() => document.querySelector("#messages")!.textContent!.includes("bad.wif cannot be read"));
     noFaults();
   });
 

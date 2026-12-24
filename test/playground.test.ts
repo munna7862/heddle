@@ -5,6 +5,9 @@ import { highlight } from "../playground/src/highlight.ts";
 import { renderMarkdown } from "../playground/src/markdown.ts";
 import { Painting } from "../playground/src/painting.ts";
 import { compile } from "../src/lang/compiler.ts";
+import { draftFromGrid } from "../src/core/solve.ts";
+import { clothWindow } from "../src/io/view.ts";
+import { randomGrid } from "./support/drafts.ts";
 import { forRandomCases } from "./support/random.ts";
 
 /** The text a browser would show for some HTML. */
@@ -76,6 +79,21 @@ describe("painting", () => {
 
   test("puts end 1 on the right", () => {
     assert.match(Painting.blank(1, 3).with(0, 0, true).draw(undefined), /d="M2 0h1v1h-1z"/);
+  });
+});
+
+describe("the painting and the cloth", () => {
+  test("lie the same way up", () => {
+    forRandomCases(200, (random) => {
+      const grid = randomGrid(random, 9, 9);
+      const cloth = clothWindow(draftFromGrid(grid), { ends: grid.ends, picks: grid.picks });
+      const filled = new Set([...new Painting(grid).draw(undefined).matchAll(/M(\d+) (\d+)h1v1/g)].map(([, x, y]) => `${x} ${y}`));
+      for (let row = 0; row < grid.picks; row++) {
+        for (let column = 0; column < grid.ends; column++) {
+          assert.equal(filled.has(`${column} ${row}`), grid.warpUp(cloth.pickAt(row), cloth.endAt(column)));
+        }
+      }
+    });
   });
 });
 

@@ -507,7 +507,10 @@ body.dropping main {
   .actions {
     margin-left: 0;
   }
-  /* While weaving, the next step comes first and the text can wait. */
+  /*
+   * While weaving, the next step comes first and the text can wait. The Tab key still goes through the
+   * text first. Moving the parts about in the page itself would lose the place of whoever uses it.
+   */
   [data-view="loom"] .seeing {
     order: -1;
   }
