@@ -391,31 +391,49 @@ main {
   margin: 10px 0 0;
 }
 
-#steps {
+.words {
   max-width: 68ch;
 }
-#steps h1 {
+.words h1 {
   font-size: 24px;
 }
-#steps h2 {
+.words h2 {
   margin: 28px 0 8px;
   font-size: 18px;
 }
-#steps table {
+.words table {
   border-collapse: collapse;
   font-variant-numeric: tabular-nums;
 }
-#steps th,
-#steps td {
+.words th,
+.words td {
   padding: 3px 16px 3px 0;
   border-bottom: 1px solid var(--line);
   text-align: left;
 }
-#steps code {
+.words code {
   font: 14px var(--code);
 }
-#steps ul {
+.words ul {
   padding-left: 20px;
+}
+#help h1 {
+  margin-top: 8px;
+}
+#help table {
+  font-size: 14px;
+}
+#help td {
+  vertical-align: top;
+}
+.words pre {
+  margin: 12px 0;
+  padding: 12px 16px;
+  overflow-x: auto;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--sheet);
+  font: 14px/1.65 var(--code);
 }
 
 .pick {
@@ -478,8 +496,14 @@ main {
   display: flex;
   align-items: center;
   gap: 8px;
-  margin-bottom: 16px;
+  min-height: 36px;
   font-size: 14px;
+}
+#paint-pairs {
+  margin: 0;
+}
+.painting .check {
+  margin-bottom: 8px;
 }
 
 footer {

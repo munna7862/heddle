@@ -1,13 +1,30 @@
 import { escapeHtml } from "../../src/io/svg.ts";
+import { highlight } from "./highlight.ts";
 
 /**
- * Turns the instructions into HTML. This knows only the Markdown that
- * `writeSteps` writes: headings, tables, lists, paragraphs, bold and code.
+ * Turns the instructions and the language reference into HTML. This knows only
+ * the Markdown that those use: headings, tables, lists, paragraphs, bold, code
+ * and blocks of code.
  */
 export function renderMarkdown(markdown: string): string {
+  // Every second part is what stands between two fences, with the name of its language in front.
   return markdown
-    .trim()
+    .split(/^```/m)
+    .map((part, i) => (i % 2 === 1 ? codeBlock(part) : blocks(part)))
+    .filter((html) => html !== "")
+    .join("\n");
+}
+
+function codeBlock(fenced: string): string {
+  const [language, code] = [fenced.slice(0, fenced.indexOf("\n")), fenced.slice(fenced.indexOf("\n") + 1)];
+  return `<pre>${language === "heddle" ? highlight(code.trimEnd(), []) : escapeHtml(code)}</pre>`;
+}
+
+function blocks(markdown: string): string {
+  return markdown
     .split(/\n{2,}/)
+    .map((block) => block.trim())
+    .filter((block) => block !== "")
     .map((block) => {
       const lines = block.split("\n");
       const first = lines[0]!;

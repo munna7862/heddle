@@ -148,6 +148,41 @@ describe("the playground", () => {
     noFaults();
   });
 
+  test("a cloth in layers can be shown with a colour for each", async () => {
+    const strokes = (): Promise<string[]> =>
+      page.$$eval("#picture svg path", (paths) => [...new Set(paths.map((path) => path.getAttribute("stroke")!))]);
+    assert.ok(await page.isHidden("#layers"));
+    await page.selectOption("#examples", "falls-apart");
+    const plain = await strokes();
+    await page.check("#layers");
+    assert.ok((await strokes()).includes("#b8434a") && (await strokes()).includes("#4f86b5"));
+    assert.match((await page.textContent("#readout"))!, /Nothing joins one colour to another/);
+    await shoot("layers");
+    await page.click("[data-tab=draft]");
+    assert.ok(await page.isHidden("#layers"));
+    await page.click("[data-tab=back]");
+    await page.uncheck("#layers");
+    await page.click("[data-tab=cloth]");
+    assert.deepEqual(await strokes(), plain);
+    // A cloth in one piece has nothing to tell apart.
+    await page.check("#layers");
+    await page.selectOption("#examples", "rosepath");
+    assert.ok(await page.isHidden("#layers"));
+    assert.ok(!(await strokes()).includes("#4f86b5"));
+    noFaults();
+  });
+
+  test("the help holds the language reference, with nothing to download", async () => {
+    await page.click("[data-tab=help]");
+    assert.equal(await page.textContent("#help h1"), "The Heddle language");
+    assert.ok((await page.locator("#help table").count()) >= 3);
+    await shoot("help");
+    // Something to look at takes you to where it can be seen.
+    await page.selectOption("#examples", "denim");
+    assert.ok(await page.isVisible("#picture svg"));
+    noFaults();
+  });
+
   test("shows a cloth of a chosen size at that size", async () => {
     await write("threading: 1..4 tieup: twill(2/2) treadling: 1..4 ends 10 picks 6");
     assert.match((await page.textContent("#picture svg title"))!, /10 ends by 6 picks/);
@@ -354,7 +389,7 @@ describe("the playground", () => {
         const view = await open({ viewport: { width, height }, colorScheme });
         await view.selectOption("#examples", "overshot");
         const troubles: string[] = [];
-        for (const tab of ["cloth", "back", "draft", "steps", "loom", "paint"]) {
+        for (const tab of ["cloth", "back", "draft", "steps", "loom", "paint", "help"]) {
           await view.click(`[data-tab=${tab}]`);
           troubles.push(...(await audit(view)).map((trouble) => `${tab}: ${trouble}`));
           if (colorScheme === "light") console.log(`${device}, ${tab}\n${await layout(view)}\n`);

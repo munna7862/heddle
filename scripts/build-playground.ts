@@ -26,6 +26,9 @@ const gallery = readdirSync(new URL("gallery/", root))
     return { name: file.replace(".heddle", ""), title: draft.title, source };
   });
 
+// The help is the language reference, without the part that is for people who write parsers.
+const reference = read("docs/language.md").replace(/^## Grammar\n[\s\S]*?(?=^## )/m, "");
+
 const bundle = await build({
   entryPoints: [fileURLToPath(new URL("playground/src/app.ts", root))],
   bundle: true,
@@ -35,7 +38,7 @@ const bundle = await build({
   charset: "utf8",
   format: "iife",
   target: ["es2023"],
-  define: { GALLERY: JSON.stringify(gallery) },
+  define: { GALLERY: JSON.stringify(gallery), REFERENCE: JSON.stringify(reference) },
   // The banner tells anyone who opens the file where to find the source it was made from.
   banner: { js: "/* Built from playground/src by scripts/build-playground.ts. Do not edit. */" },
 });

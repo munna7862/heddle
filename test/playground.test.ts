@@ -2,10 +2,13 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, test } from "node:test";
 import { highlight } from "../playground/src/highlight.ts";
+import { colourLayers, LAYER_COLOURS } from "../playground/src/layer-colours.ts";
 import { renderMarkdown } from "../playground/src/markdown.ts";
 import { Painting } from "../playground/src/painting.ts";
 import { compile } from "../src/lang/compiler.ts";
+import { check } from "../src/core/checks.ts";
 import { draftFromGrid } from "../src/core/solve.ts";
+import { weave } from "../src/core/weave.ts";
 import { clothWindow } from "../src/io/view.ts";
 import { randomGrid } from "./support/drafts.ts";
 import { forRandomCases } from "./support/random.ts";
@@ -66,6 +69,56 @@ describe("showing the instructions", () => {
         "<table><thead><tr><th>A</th><th>B</th></tr></thead><tbody><tr><td>1</td><td>2</td></tr></tbody></table>",
       ].join("\n"),
     );
+  });
+});
+
+describe("showing the language reference", () => {
+  const reference = readFileSync(new URL("../docs/language.md", import.meta.url), "utf8");
+
+  test("leaves nothing of the Markdown showing", () => {
+    const html = renderMarkdown(reference);
+    // Code may hold any mark, so look only at the words around it.
+    const words = textOf(html.replace(/<(pre|code)>[\s\S]*?<\/\1>/g, ""));
+    assert.doesNotMatch(words, /[`#|]|\*\*|\[.*\]\(/);
+    assert.equal(html.match(/<pre>/g)!.length, reference.match(/^```/gm)!.length / 2);
+    assert.equal(html.match(/<h2>/g)!.length, reference.match(/^## /gm)!.length);
+  });
+
+  test("keeps blocks of code as they are, gaps and all, and colours Heddle", () => {
+    const html = renderMarkdown("Before\n\n```heddle\nwarp: red\n\nweft: x\n```\n\nafter\n\n```\na | b\n\n# c\n```\n");
+    assert.match(html, /^<p>Before<\/p>\n<pre><span class="t-word">warp/);
+    assert.equal(textOf(html), "Before\nwarp: red\n\nweft: x\n\nafter\na | b\n\n# c\n");
+  });
+});
+
+describe("colouring the layers", () => {
+  const colourOf = (source: string): { warp: readonly string[]; weft: readonly string[] } => {
+    const { draft } = compile(source);
+    return colourLayers(draft!, check(draft!).layers);
+  };
+
+  test("gives the threads of each layer one colour, whatever they had", () => {
+    const [top, bottom] = LAYER_COLOURS;
+    const { warp, weft } = colourOf("threading: 1..4 tieup: 1+2+3 1+2+4 1 2 treadling: 1 3 2 4 warp: red weft: blue gold");
+    assert.deepEqual([warp, weft], [[top, top, bottom, bottom], [bottom, top, bottom, top]]);
+  });
+
+  test("never colours two threads apart if they take turns on top", () => {
+    forRandomCases(500, (random) => {
+      const draft = draftFromGrid(randomGrid(random, 6, 6));
+      const grid = weave(draft);
+      const { layers } = check(draft);
+      // With more layers than colours a colour comes round again, and then it says nothing.
+      if (layers.length > LAYER_COLOURS.length) return;
+      const { warp, weft } = colourLayers(draft, layers);
+      for (let pick = 0; pick < grid.picks; pick++) {
+        for (let end = 0; end < grid.ends; end++) {
+          const [a, b] = [warp[end]!, weft[pick]!].map((colour) => LAYER_COLOURS.indexOf(colour));
+          // The colours go from the top down, so where two differ the earlier one is always on top.
+          if (a !== b) assert.equal(grid.warpUp(pick, end), a! < b!);
+        }
+      }
+    });
   });
 });
 
