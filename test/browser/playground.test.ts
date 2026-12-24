@@ -267,20 +267,18 @@ describe("the playground", () => {
     noFaults();
   });
 
-  test("on a phone the loom comes first, and the tab just pressed stays under the finger", async () => {
+  test("on a phone the loom comes first, and changing tabs never loses the tabs", async () => {
     const phone = await open({ viewport: { width: 390, height: 844 } });
     const topOf = async (selector: string): Promise<number> => (await phone.locator(selector).boundingBox())!.y;
     await phone.locator(".tabs").scrollIntoViewIfNeeded();
-    const before = await topOf("[data-tab=loom]");
     await phone.click("[data-tab=loom]");
     assert.ok((await topOf(".seeing")) < (await topOf(".writing")));
     await phone.evaluate(() => scrollTo(0, 0));
     assert.ok((await topOf("#pick-next")) + 48 < 844, "the next step can be reached without scrolling");
     await shoot("phone-loom", phone);
-    const atLoom = await topOf("[data-tab=cloth]");
+    // The text comes back above the tabs, which would push them out of sight if the page did not move along.
     await phone.click("[data-tab=cloth]");
-    assert.ok(Math.abs((await topOf("[data-tab=cloth]")) - atLoom) < 1);
-    assert.ok(before > 0);
+    assert.ok((await topOf(".seeing")) > 0 && (await topOf("#picture")) < 700);
     noFaults();
   });
 

@@ -200,7 +200,7 @@ function chooseTab(tab: Tab): void {
   state.tab = tab;
   memory.write("tab", tab);
   showTab();
-  // On a phone the text goes below the loom and comes back above the rest. The tab just pressed stays put.
+  // On a phone the text goes below the loom and comes back above the rest, so move along with the tabs.
   window.scrollBy(0, strip.getBoundingClientRect().top - before);
 }
 
