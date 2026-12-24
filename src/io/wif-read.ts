@@ -6,8 +6,10 @@ export class WifError extends Error {
   override name = "WifError";
 }
 
-/** The text of a file. Weaving programs from before Unicode write accents in the Windows character set. */
+/** The text of a file. Older Windows programs write accents in a character set of their own. */
 export function decodeText(bytes: Uint8Array): string {
+  if (bytes[0] === 0xff && bytes[1] === 0xfe) return new TextDecoder("utf-16le").decode(bytes);
+  if (bytes[0] === 0xfe && bytes[1] === 0xff) return new TextDecoder("utf-16be").decode(bytes);
   try {
     return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
   } catch {
@@ -78,19 +80,21 @@ export function readWif(text: string): WifResult {
 
   const palette = file.palette();
   const colours = (section: "WARP" | "WEFT", count: number, usual: Colour): Colour[] => {
+    const named = file.text(section, "Color");
     const byDefault = palette.get(file.number(section, "Color") ?? 0);
     const listed = file.values(`${section} COLORS`);
-    let guessed = 0;
+    let missing = 0;
     const all = Array.from({ length: count }, (_, i) => {
       const entry = listed.get(i + 1);
       const own = entry && palette.get(toWhole(entry.value.split(",")[0]!) ?? 0);
-      if (!own && (entry?.value || !byDefault)) guessed++;
+      // A file that has no colours at all is a plain draft, and nothing is wrong with it.
+      if (!own && (entry?.value || (!byDefault && (named || palette.size > 0)))) missing++;
       return own ?? byDefault ?? usual;
     });
-    // A file with no colours at all is a plain draft, and nothing is wrong with it.
-    if (guessed > 0 && (palette.size > 0 || listed.size > 0)) {
-      const [thread, verb] = guessed === 1 ? ["thread", "has"] : ["threads", "have"];
-      warnings.push(`${guessed} ${section.toLowerCase()} ${thread} ${verb} no colour from the [COLOR TABLE], so the usual one is used`);
+    if (missing > 0) {
+      const [thread, verb] = missing === 1 ? ["thread", "has"] : ["threads", "have"];
+      const instead = byDefault ? "the file's own default" : `Heddle's usual ${usual}`;
+      warnings.push(`${missing} ${section.toLowerCase()} ${thread} ${verb} no colour from the [COLOR TABLE], so ${instead} is used`);
     }
     return repeatOf(all, (colour) => colour);
   };

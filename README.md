@@ -146,9 +146,9 @@ npm run test:browser     # needs Google Chrome
 ## What it does not do
 
 It does not work out yarn amounts or sett, drive a computer-controlled loom, or
-handle anything but one warp crossing one weft. It reads 48 sample WIF files
-correctly, credited to four other weaving programs, but none of those programs has
-opened a file from Heddle yet. [WIF files](docs/wif.md) says exactly what was checked. If one gives you
+handle anything but one warp crossing one weft. It reads sample WIF files
+from three other weaving programs correctly, but none of those programs has opened a
+file from Heddle yet. [WIF files](docs/wif.md) says exactly what was checked. If one gives you
 trouble, please open an issue.
 
 ## Licence
